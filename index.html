@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Budget Tracker</title>
+<meta name="robots" content="noindex">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1d2330;--mute:#6b7280;--line:#e5e7eb;--inc:#15803d;--exp:#b91c1c;--acc:#2563eb}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1a1f26;--ink:#e8eaed;--mute:#9aa3af;--line:#2b323c;--inc:#4ade80;--exp:#f87171;--acc:#60a5fa}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:18px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:0 0 12px}
+main{max-width:1150px;margin:0 auto;padding:0 24px 40px;display:grid;gap:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px}
+.stat .lbl{color:var(--mute);font-size:13px}.stat .val{font-size:24px;font-weight:600;font-variant-numeric:tabular-nums}
+.inc{color:var(--inc)}.exp{color:var(--exp)}
+form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+label{display:grid;gap:4px;font-size:13px;color:var(--mute)}
+input,select,button{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:var(--card);color:var(--ink)}
+button{cursor:pointer}button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+button.link{border:none;background:none;color:var(--acc);padding:2px 4px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:12px;color:var(--mute);font-weight:600;text-transform:uppercase;letter-spacing:.03em}
+td.num,th.num{text-align:right}.scroll{overflow-x:auto}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.pill{font-size:12px;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--mute)}
+.muted{color:var(--mute);font-size:13px}.ended{opacity:.5}
+.pstats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:10px}
+.pstats div{border:1px solid var(--line);border-radius:8px;padding:8px 10px}.pstats span{display:block;color:var(--mute);font-size:12px}.pstats strong{font-size:18px;font-variant-numeric:tabular-nums}
+.warn{background:color-mix(in srgb,var(--exp) 12%,transparent);color:var(--exp);border-radius:8px;padding:8px 10px;margin:0 0 10px;font-size:14px}
+#pchart svg{width:100%;height:auto;display:block;color:var(--ink)}#pchart{margin-bottom:12px}
+tr.mrow{cursor:pointer}tr.mrow td:first-child::before{content:'\25B8 ';color:var(--mute)}tr.mrow.open td:first-child::before{content:'\25BE '}
+tr.detail td{background:var(--bg);white-space:normal;font-size:13px}tr.detail ul{margin:0;padding-left:18px;columns:2}
+.filebar{max-width:1150px;margin:0 auto 14px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);font-size:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.filebar.warn{border-color:#d97706;background:color-mix(in srgb,#f59e0b 12%,var(--card))}
+#authView{max-width:380px;margin:60px auto;padding:0 16px}#authView form{grid-template-columns:1fr}
+#authView .card{display:grid;gap:12px}.err{color:var(--exp);font-size:14px;min-height:1em}
+.whoami{font-size:13px;color:var(--mute)}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+</head>
+<body>
+<div id="authView" hidden>
+  <h1 style="margin-bottom:14px">Budget Tracker</h1>
+  <form class="card" id="loginForm">
+    <h2 id="authTitle" style="margin:0">Sign in</h2>
+    <label>Email<input id="lEmail" type="email" autocomplete="username" required></label>
+    <label id="lPwWrap">Password<input id="lPw" type="password" autocomplete="current-password" required></label>
+    <button class="primary" type="submit" id="lBtn">Sign in</button>
+    <div class="err" id="lErr"></div>
+  </form>
+</div>
+<div id="pwView" hidden style="max-width:380px;margin:60px auto;padding:0 16px">
+  <form class="card" id="pwForm" style="display:grid;gap:12px;grid-template-columns:1fr">
+    <h2 style="margin:0">Choose a new password</h2>
+    <label>New password (at least 8 characters)<input id="pw1" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>Type it again<input id="pw2" type="password" autocomplete="new-password" minlength="8" required></label>
+    <div style="display:flex;gap:8px"><button class="primary" type="submit">Save password</button><button type="button" id="pwCancel">Cancel</button></div>
+    <div class="err" id="pwErr"></div>
+  </form>
+</div>
+<div id="appView" hidden>
+<header>
+  <h1>Budget Tracker</h1>
+  <div class="toolbar" style="margin:0">
+    <button id="exportBtn">Export backup</button>
+    <label style="display:inline"><span class="pill" style="cursor:pointer;padding:7px 10px;border-radius:7px">Import my-budget.json / backup</span><input type="file" id="importFile" accept=".json" hidden></label>
+    <button id="csvBtn">Export CSV</button>
+    <span class="whoami" id="whoami"></span>
+    <button class="link" id="pwBtn">Change password</button>
+    <button class="link" id="outBtn">Sign out</button>
+  </div>
+</header>
+<div style="padding:0 24px"><div id="fileBar" class="filebar">Loading…</div></div>
+<main>
+  <section class="stats">
+    <div class="card stat"><div class="lbl">Monthly income (recurring avg)</div><div class="val inc" id="sInc">$0</div></div>
+    <div class="card stat"><div class="lbl">Monthly expenses (recurring avg)</div><div class="val exp" id="sExp">$0</div></div>
+    <div class="card stat"><div class="lbl">Monthly net (recurring)</div><div class="val" id="sNet">$0</div></div>
+    <div class="card stat"><div class="lbl">Next 30 days net (all items)</div><div class="val" id="s30">$0</div></div>
+  </section>
+
+  <section class="card">
+    <h2 id="formTitle">Add an item</h2>
+    <form id="form">
+      <label>Type<select id="fType"><option value="expense">Expense</option><option value="income">Income</option></select></label>
+      <label>Name<input id="fName" required placeholder="e.g. Rent"></label>
+      <label>Amount ($)<input id="fAmt" type="number" step="0.01" min="0" required></label>
+      <label>Category<input id="fCat" list="cats" placeholder="e.g. Housing"></label>
+      <label>How often<select id="fFreq">
+        <option value="once">One time</option><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option>
+        <option value="monthly" selected>Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label>
+      <label><span id="dateLbl">Start / first date</span><input id="fDate" type="date" required></label>
+      <label id="endWrap">End date (optional)<input id="fEnd" type="date"></label>
+      <label>Note<input id="fNote" placeholder="optional"></label>
+      <div style="display:flex;gap:8px"><button class="primary" type="submit" id="saveBtn">Add</button><button type="button" id="cancelBtn" hidden>Cancel</button></div>
+    </form>
+    <datalist id="cats"></datalist>
+  </section>
+
+  <section class="card">
+    <div class="toolbar"><h2 style="margin:0;flex:1">Your items</h2>
+      <select id="filter"><option value="all">All</option><option value="income">Income</option><option value="expense">Expenses</option><option value="recurring">Recurring</option><option value="once">One time</option></select></div>
+    <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Category</th><th>How often</th><th>Dates</th><th class="num">Amount</th><th class="num">Per month</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+    <p class="muted" id="empty">No items yet. Add your income and bills above.</p>
+  </section>
+
+  <section class="card">
+    <div class="toolbar"><h2 style="margin:0;flex:1">Projection</h2>
+      <label style="display:flex;align-items:center;gap:6px">Starting balance $<input id="startBal" type="number" step="0.01" style="width:120px"></label>
+      <select id="horizon"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="24">24 months</option></select></div>
+    <div class="pstats" id="pstats"></div><p class="warn" id="pwarn" hidden></p>
+    <div id="pchart"></div>
+    <div class="scroll"><table><thead><tr><th>Month <span class="muted" style="text-transform:none;font-weight:400">(click for details)</span></th><th class="num">Income</th><th class="num">Expenses</th><th class="num">Net</th><th class="num">Running balance</th></tr></thead><tbody id="proj"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Coming up (next 30 days)</h2>
+    <div class="scroll"><table><thead><tr><th>Date</th><th>Name</th><th>Category</th><th class="num">Amount</th></tr></thead><tbody id="upcoming"></tbody></table></div>
+  </section>
+  <p class="muted">Your budget is saved privately to your account online after every change, so you can open it from any computer or phone. Use “Export backup” now and then to keep your own copy.</p>
+</main>
+</div>
+<script>
+const KEY='budgetTracker.v1';
+const $=id=>document.getElementById(id);
+const FREQ={once:'One time',weekly:'Weekly',biweekly:'Every 2 weeks',monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'};
+const PERMONTH={once:0,weekly:52/12,biweekly:26/12,monthly:1,quarterly:1/3,yearly:1/12};
+let state=load(), editing=null;
+const SB_URL='https://eypznikqznggqsydfckn.supabase.co',SB_KEY='sb_publishable_taExmCOvcNMBZlcBMuRDDQ_GzV7BYq1';
+const sb=supabase.createClient(SB_URL,SB_KEY);
+function load(){return{items:[],startBal:0}}
+function save(){render();writeCloud()}
+const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fd=d=>d.toISOString?`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`:'';
+const nice=s=>s?pd(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function addMonths(base,n){const d=new Date(base.getFullYear(),base.getMonth()+n,1);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(base.getDate(),last));return d}
+// All dates an item occurs on within [from,to]
+function occurrences(it,from,to){
+  const out=[],start=pd(it.date),end=it.end?pd(it.end):null;
+  const ok=d=>d>=from&&d<=to&&(!end||d<=end);
+  if(it.freq==='once'){if(ok(start))out.push(start);return out}
+  if(it.freq==='weekly'||it.freq==='biweekly'){const step=it.freq==='weekly'?7:14;let d=new Date(start);
+    if(d<from){const k=Math.floor((from-d)/864e5/step);d.setDate(d.getDate()+k*step)}
+    for(;d<=to&&(!end||d<=end);d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+step))if(ok(d))out.push(new Date(d));return out}
+  const m={monthly:1,quarterly:3,yearly:12}[it.freq];
+  for(let i=0;;i++){const d=addMonths(start,i*m);if(d>to||(end&&d>end))break;if(ok(d))out.push(d)}
+  return out}
+const signed=it=>it.type==='income'?+it.amount:-it.amount;
+function render(){
+  const today=new Date();today.setHours(0,0,0,0);
+  const active=state.items.filter(i=>!i.end||pd(i.end)>=today);
+  let inc=0,exp=0;active.forEach(i=>{const v=i.amount*PERMONTH[i.freq];i.type==='income'?inc+=v:exp+=v});
+  $('sInc').textContent=money(inc);$('sExp').textContent=money(exp);
+  $('sNet').textContent=money(inc-exp);$('sNet').className='val '+(inc-exp>=0?'inc':'exp');
+  // list
+  const f=$('filter').value;
+  const items=state.items.filter(i=>f==='all'||i.type===f||(f==='once'&&i.freq==='once')||(f==='recurring'&&i.freq!=='once'))
+    .sort((a,b)=>a.type.localeCompare(b.type)||b.amount*PERMONTH[b.freq]-a.amount*PERMONTH[a.freq]||a.date.localeCompare(b.date));
+  $('list').innerHTML=items.map(i=>`<tr class="${i.end&&pd(i.end)<today?'ended':''}"><td>${esc(i.name)}${i.note?`<div class="muted">${esc(i.note)}</div>`:''}</td>
+    <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${FREQ[i.freq]}</td>
+    <td>${i.freq==='once'?nice(i.date):'from '+nice(i.date)+(i.end?' to '+nice(i.end):'')}</td>
+    <td class="num ${i.type==='income'?'inc':'exp'}">${money(+i.amount)}</td><td class="num">${i.freq==='once'?'—':money(i.amount*PERMONTH[i.freq])}</td>
+    <td><button class="link" onclick="edit('${i.id}')">Edit</button><button class="link" onclick="dup('${i.id}')">Copy</button><button class="link" onclick="del('${i.id}')">Delete</button></td></tr>`).join('');
+  $('empty').hidden=state.items.length>0;
+  $('cats').innerHTML=[...new Set(state.items.map(i=>i.category).filter(Boolean))].sort().map(c=>`<option value="${esc(c)}">`).join('');
+  // upcoming
+  const to30=new Date(today);to30.setDate(to30.getDate()+30);
+  const up=[];state.items.forEach(i=>occurrences(i,today,to30).forEach(d=>up.push({d,i})));up.sort((a,b)=>a.d-b.d);
+  $('upcoming').innerHTML=up.map(({d,i})=>`<tr><td>${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</td><td>${esc(i.name)}</td><td>${esc(i.category)}</td><td class="num ${i.type==='income'?'inc':'exp'}">${money(signed(i))}</td></tr>`).join('')||'<tr><td colspan="4" class="muted">Nothing in the next 30 days.</td></tr>';
+  const n30=up.reduce((s,{i})=>s+signed(i),0);$('s30').textContent=money(n30);$('s30').className='val '+(n30>=0?'inc':'exp');
+  // projection, starting today (earlier items this month are assumed to be in the starting balance)
+  $('startBal').value=state.startBal||'';
+  let bal=+state.startBal||0;const H=+$('horizon').value,P=[];
+  for(let k=0;k<H;k++){const a=new Date(today.getFullYear(),today.getMonth()+k,1),b=new Date(today.getFullYear(),today.getMonth()+k+1,0);
+    const from=k===0?today:a;let mi=0,me=0;const lines=[];
+    state.items.forEach(i=>occurrences(i,from,b).forEach(d=>{lines.push({d,i});i.type==='income'?mi+=+i.amount:me+=+i.amount}));
+    lines.sort((x,y)=>x.d-y.d);mi=Math.round(mi*100)/100;me=Math.round(me*100)/100;bal=Math.round((bal+mi-me)*100)/100;
+    P.push({a,mi,me,net:mi-me,bal,lines})}
+  $('proj').innerHTML=P.map((r,k)=>`<tr class="mrow" onclick="this.classList.toggle('open');this.nextElementSibling.hidden=!this.nextElementSibling.hidden"><td>${r.a.toLocaleDateString(undefined,{month:'long',year:'numeric'})}${k===0?' <span class="pill">from today</span>':''}</td><td class="num inc">${money(r.mi)}</td><td class="num exp">${money(r.me)}</td><td class="num ${r.net>=0?'inc':'exp'}">${money(r.net)}</td><td class="num ${r.bal>=0?'':'exp'}">${money(r.bal)}</td></tr>
+    <tr class="detail" hidden><td colspan="5">${r.lines.length?'<ul>'+r.lines.map(({d,i})=>`<li>${d.toLocaleDateString(undefined,{month:'short',day:'numeric'})} ${esc(i.name)} <span class="${i.type==='income'?'inc':'exp'}">${money(signed(i))}</span></li>`).join('')+'</ul>':'<span class="muted">Nothing scheduled.</span>'}</td></tr>`).join('')
+    +(P.length?`<tr><th>Total</th><th class="num">${money(P.reduce((s,r)=>s+r.mi,0))}</th><th class="num">${money(P.reduce((s,r)=>s+r.me,0))}</th><th class="num">${money(P.reduce((s,r)=>s+r.net,0))}</th><th class="num">${money(P[P.length-1].bal)}</th></tr>`:'');
+  const ml=d=>d.toLocaleDateString(undefined,{month:'short',year:'numeric'});
+  const low=P.reduce((m,r)=>r.bal<m.bal?r:m,P[0]),last=P[P.length-1],neg=P.find(r=>r.bal<0);
+  $('pstats').innerHTML=`<div><span>Balance after ${H} months</span><strong class="${last.bal>=0?'':'exp'}">${money(last.bal)}</strong></div>
+    <div><span>Lowest point</span><strong class="${low.bal>=0?'':'exp'}">${money(low.bal)}</strong> <span>${ml(low.a)}</span></div>
+    <div><span>Average monthly net</span><strong class="${last.bal-(+state.startBal||0)>=0?'inc':'exp'}">${money((last.bal-(+state.startBal||0))/H)}</strong></div>`;
+  $('pwarn').hidden=!neg;if(neg)$('pwarn').textContent=`Heads up: your balance drops below zero in ${ml(neg.a)}.`;
+  $('pchart').innerHTML=chart(P);
+}
+// Bars for monthly income and expenses, line for running balance
+function chart(P){
+  const W=900,Hh=280,L=70,R=12,T=12,B=46,iw=W-L-R,ih=Hh-T-B,cs=getComputedStyle(document.documentElement);
+  const ci=cs.getPropertyValue('--inc').trim(),ce=cs.getPropertyValue('--exp').trim(),ca=cs.getPropertyValue('--acc').trim();
+  const v=P.flatMap(r=>[r.mi,r.me,r.bal,0]);let mx=Math.max(...v),mn=Math.min(...v);if(mx===mn)mx=mn+1;
+  const y=n=>T+ih-(n-mn)/(mx-mn)*ih,bw=iw/P.length,w=Math.max(3,bw*.32),cx=k=>L+bw*k+bw/2;
+  const short=n=>{const a=Math.abs(n);return(n<0?'-':'')+'$'+(a>=1e3?(a/1e3).toFixed(a>=1e4?0:1)+'k':Math.round(a))};
+  let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Projected income, expenses and running balance">`;
+  for(let g=0;g<=4;g++){const n=mn+(mx-mn)*g/4;s+=`<line x1="${L}" x2="${W-R}" y1="${y(n)}" y2="${y(n)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-8}" y="${y(n)+4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${short(n)}</text>`}
+  s+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="currentColor" stroke-opacity=".45"/>`;
+  const every=Math.ceil(P.length/12);
+  P.forEach((r,k)=>{s+=`<rect x="${cx(k)-w-1}" y="${y(r.mi)}" width="${w}" height="${Math.max(0,y(0)-y(r.mi))}" fill="${ci}" rx="2"><title>${ml2(r.a)} income ${money(r.mi)}</title></rect><rect x="${cx(k)+1}" y="${y(r.me)}" width="${w}" height="${Math.max(0,y(0)-y(r.me))}" fill="${ce}" rx="2"><title>${ml2(r.a)} expenses ${money(r.me)}</title></rect>`;
+    if(k%every===0)s+=`<text x="${cx(k)}" y="${Hh-B+16}" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity=".6">${r.a.toLocaleDateString(undefined,{month:'short'})}${r.a.getMonth()===0||k===0?" '"+String(r.a.getFullYear()).slice(2):''}</text>`});
+  s+=`<polyline points="${P.map((r,k)=>cx(k)+','+y(r.bal)).join(' ')}" fill="none" stroke="${ca}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  P.forEach((r,k)=>s+=`<circle cx="${cx(k)}" cy="${y(r.bal)}" r="3.5" fill="${r.bal<0?ce:ca}"><title>${ml2(r.a)} balance ${money(r.bal)}</title></circle>`);
+  const ly=Hh-10;s+=`<g font-size="12" fill="currentColor"><rect x="${L}" y="${ly-9}" width="10" height="10" fill="${ci}"/><text x="${L+14}" y="${ly}">Income</text><rect x="${L+80}" y="${ly-9}" width="10" height="10" fill="${ce}"/><text x="${L+94}" y="${ly}">Expenses</text><line x1="${L+170}" x2="${L+188}" y1="${ly-4}" y2="${ly-4}" stroke="${ca}" stroke-width="2.5"/><text x="${L+193}" y="${ly}">Running balance</text></g>`;
+  return s+'</svg>'}
+const ml2=d=>d.toLocaleDateString(undefined,{month:'short',year:'numeric'});
+function resetForm(){editing=null;$('form').reset();$('fFreq').value='monthly';$('fDate').value=fd(new Date());$('saveBtn').textContent='Add';$('formTitle').textContent='Add an item';$('cancelBtn').hidden=true;syncFreq()}
+function syncFreq(){const once=$('fFreq').value==='once';$('endWrap').style.visibility=once?'hidden':'visible';$('dateLbl').textContent=once?'Date':'Start / first date'}
+function fill(i){$('fType').value=i.type;$('fName').value=i.name;$('fAmt').value=i.amount;$('fCat').value=i.category||'';$('fFreq').value=i.freq;$('fDate').value=i.date;$('fEnd').value=i.end||'';$('fNote').value=i.note||'';syncFreq()}
+window.edit=id=>{const i=state.items.find(x=>x.id===id);editing=id;fill(i);$('saveBtn').textContent='Save changes';$('formTitle').textContent='Edit item';$('cancelBtn').hidden=false;$('form').scrollIntoView({behavior:'smooth'})};
+window.dup=id=>{const i=state.items.find(x=>x.id===id);resetForm();fill(i);$('fName').value=i.name+' (copy)';$('form').scrollIntoView({behavior:'smooth'})};
+window.del=id=>{const i=state.items.find(x=>x.id===id);if(confirm(`Delete "${i.name}"?`)){state.items=state.items.filter(x=>x.id!==id);if(editing===id)resetForm();save()}};
+$('form').onsubmit=e=>{e.preventDefault();
+  const it={id:editing||Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:$('fType').value,name:$('fName').value.trim(),amount:Math.round(parseFloat($('fAmt').value)*100)/100,
+    category:$('fCat').value.trim(),freq:$('fFreq').value,date:$('fDate').value,end:$('fFreq').value==='once'?'':$('fEnd').value,note:$('fNote').value.trim()};
+  if(it.end&&it.end<it.date){alert('End date is before the start date.');return}
+  if(editing)state.items=state.items.map(x=>x.id===editing?it:x);else state.items.push(it);
+  resetForm();save()};
+$('cancelBtn').onclick=resetForm;$('fFreq').onchange=syncFreq;$('filter').onchange=render;$('horizon').onchange=render;
+$('startBal').onchange=e=>{state.startBal=parseFloat(e.target.value)||0;save()};
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+$('exportBtn').onclick=()=>download(`budget-backup-${fd(new Date())}.json`,JSON.stringify(state,null,2),'application/json');
+$('csvBtn').onclick=()=>{const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+  download(`budget-items-${fd(new Date())}.csv`,['Type,Name,Amount,Category,Frequency,Start,End,Note',...state.items.map(i=>[i.type,i.name,i.amount,i.category,FREQ[i.freq],i.date,i.end,i.note].map(q).join(','))].join('\n'),'text/csv')};
+$('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items))throw 0;
+  if(confirm(`Replace your current ${state.items.length} items with ${d.items.length} items from this backup?`)){state=d;save()}}catch(_){alert('That file is not a budget backup.')}e.target.value=''};
+// ---- Saving to your private online account (Supabase; only you can read or change your row) ----
+let user=null,saveTimer=null,saving=Promise.resolve(),dirty=false;
+function setStatus(html,warn){$('fileBar').innerHTML=html;$('fileBar').className='filebar'+(warn?' warn':'')}
+function writeCloud(){dirty=true;setStatus('Saving…');clearTimeout(saveTimer);saveTimer=setTimeout(flush,600)}
+function flush(){if(!user)return saving;const data=JSON.parse(JSON.stringify(state));dirty=false;
+  saving=saving.catch(()=>{}).then(async()=>{const{error}=await sb.from('budgets').upsert({user_id:user.id,data,updated_at:new Date().toISOString()});if(error)throw error});
+  return saving.then(()=>{if(!dirty)setStatus(`Saved to your account. Last saved ${new Date().toLocaleTimeString()}.`)},
+    e=>{dirty=true;setStatus(`Could not save (${esc(e.message)}). Your changes are still on this page. <button class="primary" onclick="retrySave()">Try again</button>`,true)})}
+window.retrySave=()=>flush();
+window.addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault();e.returnValue=''}});
+async function loadCloud(){setStatus('Loading your budget…');
+  const{data,error}=await sb.from('budgets').select('data').eq('user_id',user.id).maybeSingle();
+  if(error){setStatus(`Could not load your budget (${esc(error.message)}). <button class="primary" onclick="location.reload()">Reload</button>`,true);return false}
+  state={startBal:0,items:[],...(data?data.data:{})};if(!Array.isArray(state.items))state.items=[];
+  resetForm();render();
+  setStatus(state.items.length?'Your budget is loaded and saves automatically to your account.':
+    'Welcome! Add your first item below, or bring in your old budget with <b>Import my-budget.json / backup</b> at the top.',!state.items.length);
+  return true}
+function show(v){$('authView').hidden=v!=='auth';$('appView').hidden=v!=='app';$('pwView').hidden=v!=='pw'}
+async function enter(session){user=session.user;$('whoami').textContent=user.email;show('app');await loadCloud()}
+$('loginForm').onsubmit=async e=>{e.preventDefault();$('lErr').textContent='';$('lBtn').disabled=true;
+  const{data,error}=await sb.auth.signInWithPassword({email:$('lEmail').value.trim(),password:$('lPw').value});
+  $('lBtn').disabled=false;if(error){$('lErr').textContent=error.message==='Invalid login credentials'?'That email and password do not match.':error.message;return}
+  $('lPw').value='';await enter(data.session)};
+$('outBtn').onclick=async()=>{if(dirty)await flush();await sb.auth.signOut();user=null;state=load();show('auth')};
+$('pwBtn').onclick=()=>{$('pwForm').reset();$('pwErr').textContent='';show('pw')};
+$('pwCancel').onclick=()=>show(user?'app':'auth');
+$('pwForm').onsubmit=async e=>{e.preventDefault();if($('pw1').value!==$('pw2').value){$('pwErr').textContent='The two passwords do not match.';return}
+  const{error}=await sb.auth.updateUser({password:$('pw1').value});if(error){$('pwErr').textContent=error.message;return}
+  show('app');setStatus('Your new password is saved. Use it next time you sign in.')};
+async function start(){resetForm();const{data:{session}}=await sb.auth.getSession();if(session)await enter(session);else show('auth')}
+start();
+</script>
+</body>
+</html>
