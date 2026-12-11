@@ -76,7 +76,9 @@
         <label>Type<select id="fType"><option value="expense">Expense</option><option value="income">Income</option></select></label>
         <label>Name<input id="fName" required placeholder="e.g. Rent"></label>
         <label><span id="amtLbl">Amount ($)</span><input id="fAmt" type="number" step="0.01" min="0" required></label>
-        <label>Category<input id="fCat" list="cats" placeholder="e.g. Housing"></label>
+        <label>Category<select id="fCat"></select></label>
+        <label id="catCustomWrap" hidden>Your own category<input id="fCatCustom" placeholder="e.g. Boat"></label>
+        <label>Whose<select id="fWho"></select></label>
         <label>How often<select id="fFreq">
           <option value="once">One time</option><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option>
           <option value="monthly" selected>Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label>
@@ -92,18 +94,22 @@
         </div>
         <div class="btns"><button class="primary" type="submit" id="saveBtn">Add</button><button type="button" id="cancelBtn" hidden>Cancel</button></div>
       </form>
-      <datalist id="cats"></datalist>
+      
     </section>
     <section>
       <div class="sechead"><h2>Your items <span class="count" id="itemCount"></span></h2>
-        <select id="filter"><option value="recurring">Recurring</option><option value="all">All</option><option value="income">Income</option><option value="expense">Expenses</option><option value="once">One time</option></select></div>
-      <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Category</th><th>How often</th><th>Dates</th><th class="num">Amount</th><th class="num">Per month</th><th class="num">Per year</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+        <div class="inline"><select id="whoFilter" aria-label="Whose"></select><select id="filter"><option value="recurring">Recurring</option><option value="all">All</option><option value="income">Income</option><option value="expense">Expenses</option><option value="once">One time</option></select></div></div>
+      <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Category</th><th>Whose</th><th>How often</th><th>Dates</th><th class="num">Amount</th><th class="num">Per month</th><th class="num">Per year</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
       <p class="muted" id="empty">No items yet. Add your income and bills above.</p>
     </section>
     <section id="seasSection" hidden>
       <div class="sechead"><h2>Seasonal bills</h2><span class="hint">next 12 months · “Even” is what budget billing would charge</span></div>
       <div class="scroll"><table class="seastable"><thead id="seasHead"></thead><tbody id="seasBody"></tbody></table></div>
       <div id="seasChart" class="chart"></div>
+    </section>
+    <section>
+      <div class="sechead"><h2>By person</h2><span class="hint">recurring items · shared items split evenly · <a href="#settings">rename people</a></span></div>
+      <div class="scroll"><table><thead><tr><th>Person</th><th class="num">Own expenses / mo</th><th class="num">Share of shared / mo</th><th class="num">Total expenses / mo</th><th class="num">Income / mo</th></tr></thead><tbody id="whoTable"></tbody></table></div>
     </section>
     <section>
       <div class="sechead"><h2>Expenses by category</h2><span class="hint">recurring items that are still running</span></div>
@@ -212,6 +218,12 @@
   <main class="page" data-page="settings" hidden>
     <div class="pagehead"><h1>Settings</h1></div>
     <p class="lede">Signed in as <b id="setEmail"></b>.</p>
+    <section>
+      <div class="sechead"><h2>People</h2></div>
+      <p class="hint">Who the money belongs to. Each item can be one person's or shared by everyone ("Both").</p>
+      <form id="peopleForm" class="grid narrow"><div id="peopleList" style="display:grid;gap:8px"></div>
+        <div class="btns"><button type="button" id="addPerson">Add a person</button><button class="primary" type="submit">Save names</button></div><div class="hint" id="peopleMsg"></div></form>
+    </section>
     <section>
       <div class="sechead"><h2>Change password</h2></div>
       <form id="pwForm" class="grid narrow">
