@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="app.css">
 <script src="debt.js"></script>
 <script src="season.js"></script>
+<script src="loan.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -33,6 +34,7 @@
     <a href="#recurring" data-page="recurring"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Recurring expenses</a>
     <a href="#cards" data-page="cards"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Credit cards</a>
     <a href="#debts" data-page="debts"><svg viewBox="0 0 24 24"><path d="M3 6l7 7 4-4 7 7"/><path d="M21 10v6h-6"/></svg>Debt paydown</a>
+    <a href="#loans" data-page="loans"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M12 10h2M16 10h0M8 14h2M12 14h2M8 18h2M12 18h4"/></svg>Loan calculator</a>
     <hr>
     <a href="#data" data-page="data"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Import / export</a>
     <a href="#settings" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
@@ -198,6 +200,49 @@
         <p><b>Snowball:</b> smallest balance first. Quick wins keep many people going. <b>Avalanche:</b> highest APR first. It usually costs the least interest. <b>Cash flow index:</b> lowest balance ÷ minimum first. It frees up monthly cash fastest, which helps if money is tight. <b>Highest utilization:</b> the card using the most of its limit first. It can lift your credit score sooner; loans without a limit come last, by rate. <b>My order:</b> any order you choose with the arrows.</p>
         <p>Each month, interest on each debt is <i>balance × APR ÷ 12</i>, rounded to the cent and added before payments. A card's promo APR is used until its promo end date. "Minimums only" pays just each debt's minimum with nothing rolled over, for comparison.</p>
         <p class="hint">This is an estimate. Real lenders may use daily interest, lower your minimum as the balance drops, or add fees, so actual dates can be off by a month or so.</p>
+      </details>
+    </section>
+  </main>
+
+  <!-- LOAN CALCULATOR -->
+  <main class="page" data-page="loans" hidden>
+    <div class="pagehead"><h1>Loan calculator</h1></div>
+    <p class="lede" id="lnLede"></p>
+    <div class="tiles" id="lnTiles"></div>
+    <section>
+      <div class="sechead"><h2>Your loan</h2>
+        <div class="inline"><label class="inl">Figure out <select id="lnSolve"><option value="payment">the monthly payment</option><option value="term">how long it takes</option><option value="amount">how much I can borrow</option></select></label></div></div>
+      <form id="lnForm" class="grid" onsubmit="return false">
+        <label>Loan for<select id="lnType"><option value="vehicle">Vehicle</option><option value="home">Home</option><option value="other">Something else</option></select></label>
+        <label>Name<input id="lnName" placeholder="e.g. Truck loan"></label>
+        <label data-f="price">Purchase price ($)<input id="lnPrice" type="number" step="0.01" min="0"></label>
+        <label data-f="down">Down payment / trade-in ($)<input id="lnDown" type="number" step="0.01" min="0"></label>
+        <label data-f="loan">Loan amount ($)<input id="lnLoan" type="number" step="0.01" min="0"></label>
+        <label>Interest rate (APR %)<input id="lnApr" type="number" step="0.001" min="0" max="100"></label>
+        <label data-f="term">Loan length<span class="inline" style="flex-wrap:nowrap"><input id="lnTerm" type="number" step="1" min="1" style="min-width:0;flex:1"><select id="lnUnit"><option value="years">years</option><option value="months">months</option></select></span></label>
+        <label data-f="payment">Monthly payment ($, principal + interest)<input id="lnPay" type="number" step="0.01" min="0"></label>
+        <label>First payment<input id="lnStart" type="month"></label>
+        <label>Extra toward principal each month ($)<input id="lnExtra" type="number" step="0.01" min="0" placeholder="optional"></label>
+        <label data-home>Property tax per year ($)<input id="lnTax" type="number" step="0.01" min="0"></label>
+        <label data-home>Home insurance per year ($)<input id="lnIns" type="number" step="0.01" min="0"></label>
+        <label data-home>PMI (% of loan per year)<input id="lnPmi" type="number" step="0.01" min="0" placeholder="e.g. 0.5"></label>
+        <label data-home>HOA per month ($)<input id="lnHoa" type="number" step="0.01" min="0"></label>
+      </form>
+      <p class="hint" id="lnHint"></p>
+      <p class="warn" id="lnWarn" hidden></p>
+      <div class="btns" style="margin-top:8px"><button class="primary" id="lnToDebt">Add to Debt paydown</button><button id="lnToBill">Add payment to Recurring expenses</button></div>
+      <p class="hint" id="lnMsg"></p>
+    </section>
+    <section id="lnChartSec">
+      <div class="sechead"><h2>Principal and interest by year</h2></div>
+      <div id="lnChart" class="chart"></div>
+    </section>
+    <section id="lnSchedSec">
+      <div class="sechead"><h2>Amortization schedule <span class="count" id="lnSchedLbl"></span></h2><button class="link" id="lnCsv">Download as CSV</button></div>
+      <div class="scroll"><table><thead><tr><th>Year <span class="hint">(click for months)</span></th><th class="num">Paid</th><th class="num">Principal</th><th class="num">Interest</th><th class="num" id="lnPmiHead">PMI</th><th class="num">Balance left</th></tr></thead><tbody id="lnSched"></tbody></table></div>
+      <details class="how" style="margin-top:14px"><summary>How the math works</summary>
+        <p>Monthly rate r = APR ÷ 12. Payment = loan × r ÷ (1 − (1 + r)<sup>−months</sup>). Each month, interest = balance × r (to the cent), and the rest of the payment, plus any extra, comes off the balance. The last payment is only what is left. Solving for the length uses months = −ln(1 − r × loan ÷ payment) ÷ ln(1 + r); solving for how much you can borrow uses loan = payment × (1 − (1 + r)<sup>−months</sup>) ÷ r.</p>
+        <p>For a home, PMI is charged as a yearly % of the original loan until you owe 80% of the purchase price. Taxes, insurance, PMI and HOA are added to the monthly total but do not change the loan itself.</p>
       </details>
     </section>
   </main>

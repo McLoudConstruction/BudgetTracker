@@ -4,6 +4,7 @@ A personal budget tracker for recurring and one-time expenses, with a projection
 
 - `index.html` is the page layout, `app.css` the styles and `app.js` the app (static files, no build step).
 - `season.js` holds seasonal bill amounts (12 monthly values per utility, blank months filled from a pattern scaled to entered bills).
+- `loan.js` is the loan amortization math (payment, term, amount, schedule with extra payments and PMI) used by the Loan calculator page.
 - `debt.js` is the debt payoff math (snowball, avalanche, cash flow index, highest utilization, custom order, consolidation what-if) used by the Debt paydown page.
 - Data and login are handled by Supabase. Only the public "publishable" key is in the page; access is restricted by row-level security so each account can only read its own data, and sign-ups are limited to an allow list. Everything (items, cards, debts, settings) is one JSON record per user; missing fields get defaults, so older data still loads.
 - `vercel.json` adds security headers when hosted on Vercel.

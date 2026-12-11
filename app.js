@@ -47,8 +47,17 @@ const monthAt=k=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth(
 const mName=k=>monthAt(k).toLocaleDateString(undefined,{month:'short',year:'numeric'});
 const ml=d=>d.toLocaleDateString(undefined,{month:'short',year:'numeric'});
 
+// ---------- no browser autofill on the app's own fields (names, amounts, notes) ----------
+// autocomplete="off" for the browser's own suggestions, plus the ignore flags that password managers
+// (LastPass, 1Password, Bitwarden, Dashlane) look for, and neutral name attributes so nothing guesses "person's name".
+document.querySelectorAll('#appView form').forEach(f=>f.setAttribute('autocomplete','off'));
+document.querySelectorAll('#appView input:not([type=password]):not([type=checkbox]):not([type=file])').forEach((el,i)=>{
+  el.setAttribute('autocomplete','off');el.setAttribute('autocorrect','off');el.setAttribute('spellcheck','false');
+  el.setAttribute('data-lpignore','true');el.setAttribute('data-1p-ignore','');el.setAttribute('data-bwignore','');el.setAttribute('data-form-type','other');
+  if(!el.name)el.name='bt_field_'+(el.id||i)});
+
 // ---------- pages ----------
-const PAGES=['dashboard','recurring','cards','debts','data','settings'];
+const PAGES=['dashboard','recurring','cards','debts','loans','data','settings'];
 function route(){const p=PAGES.includes(location.hash.slice(1))?location.hash.slice(1):'dashboard';
   document.querySelectorAll('main.page').forEach(m=>m.hidden=m.dataset.page!==p);
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.page===p));
@@ -75,7 +84,7 @@ function nextDue(day){if(!day)return null;const t=todayD();let d=new Date(t.getF
   if(d<t)d=new Date(t.getFullYear(),t.getMonth()+1,Math.min(day,new Date(t.getFullYear(),t.getMonth()+2,0).getDate()));return d}
 
 // ---------- render ----------
-function render(){renderDashboard();renderRecurring();renderCards();renderDebts()}
+function render(){renderDashboard();renderRecurring();renderCards();renderDebts();renderLoan()}
 
 function renderDashboard(){
   const today=todayD(),rt=recurringTotals();
@@ -340,6 +349,79 @@ $('dForm').onsubmit=e=>{e.preventDefault();
   resetDebtForm();save()};
 $('dCancel').onclick=resetDebtForm;
 $('dExtra').onchange=e=>{state.debtExtra=Math.max(0,parseFloat(e.target.value)||0);save()};
+
+// ---------- loan calculator (math in loan.js) ----------
+const LN_DEF={solve:'payment',type:'vehicle',name:'',price:35000,down:5000,loan:30000,apr:6.5,term:5,unit:'years',pay:'',start:'',extra:'',tax:'',ins:'',pmi:'',hoa:''};
+const LN_FIELDS={lnSolve:'solve',lnType:'type',lnName:'name',lnPrice:'price',lnDown:'down',lnLoan:'loan',lnApr:'apr',lnTerm:'term',lnUnit:'unit',lnPay:'pay',lnStart:'start',lnExtra:'extra',lnTax:'tax',lnIns:'ins',lnPmi:'pmi',lnHoa:'hoa'};
+let lnLast=null;
+function lnInputs(){const c={...LN_DEF,...(state.loanCalc||{})};if(!c.start){const t=monthAt(1);c.start=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}`}return c}
+function calcLoan(c){const num=v=>v===''||v==null?NaN:+v,apr=num(c.apr)||0,months=c.unit==='months'?Math.round(num(c.term)):Math.round(num(c.term)*12);
+  const price=num(c.price),down=num(c.down)||0;let loan=c.type==='other'||!(price>0)?num(c.loan):r2(price-down),pay=num(c.pay),n=months,err='';
+  if(c.solve==='payment'){if(!(loan>0)||!(n>0))err='Enter the price (or loan amount) and the loan length.';else pay=Loan.r2(Loan.payment(loan,apr,n))}
+  else if(c.solve==='term'){if(!(loan>0)||!(pay>0))err='Enter the price (or loan amount) and the monthly payment.';else{n=Loan.termMonths(loan,apr,pay);if(!isFinite(n))err=`A ${money(pay)} payment does not even cover the first month's interest (${money(loan*apr/1200)}). Raise the payment.`}}
+  else{if(!(pay>0)||!(n>0))err='Enter the monthly payment you can afford and the loan length.';else loan=Loan.r2(Loan.amount(pay,apr,n))}
+  if(err)return{err,loan,pay,n};
+  const isHome=c.type==='home',homePrice=c.solve==='amount'?loan+down:price;
+  const base=Loan.schedule({loan,apr,payment:pay,term:n,price:isHome?homePrice:0,pmiRate:isHome?num(c.pmi)||0:0});
+  const withX=num(c.extra)>0?Loan.schedule({loan,apr,payment:pay,extra:num(c.extra),price:isHome?homePrice:0,pmiRate:isHome?num(c.pmi)||0:0}):null;
+  const esc_=isHome?r2((num(c.tax)||0)/12+(num(c.ins)||0)/12+(num(c.hoa)||0)):0;
+  return{loan,pay,n,apr,base,sched:withX||base,withX,escrow:esc_,isHome,homePrice,down}}
+const lnMonth=(c,m)=>{const[y,mo]=c.start.split('-').map(Number);return new Date(y,mo-1+m-1,1)};
+function renderLoan(){
+  const c=lnInputs();Object.entries(LN_FIELDS).forEach(([id,k])=>{if(document.activeElement!==$(id))$(id).value=c[k]??''});
+  const R=calcLoan(c);lnLast={c,R};
+  const isHome=c.type==='home',auto=c.type!=='other'&&c.solve!=='amount'&&+c.price>0;
+  document.querySelectorAll('[data-home]').forEach(el=>el.hidden=!isHome);
+  document.querySelectorAll('#lnForm [data-f]').forEach(el=>{const f=el.dataset.f,solved=(f==='payment'&&c.solve==='payment')||(f==='term'&&c.solve==='term')||(f==='loan'&&(c.solve==='amount'||auto));
+    el.classList.toggle('solved',solved);el.querySelectorAll('input').forEach(i=>i.readOnly=solved);if(f==='price'||f==='down')el.hidden=c.type==='other'});
+  if(R.loan>0&&(c.solve==='amount'||auto))$('lnLoan').value=R.loan;if(c.solve==='payment'&&R.pay>0)$('lnPay').value=R.pay;
+  if(c.solve==='term'&&isFinite(R.n)&&R.n>0){$('lnTerm').value=c.unit==='months'?R.n:Math.round(R.n/12*100)/100}
+  $('lnHint').textContent=c.solve==='amount'?'Shaded box is worked out for you from the payment, rate and length.':'Shaded boxes are worked out for you.';
+  $('lnWarn').hidden=!R.err;if(R.err){$('lnWarn').textContent=R.err;$('lnTiles').innerHTML='';$('lnLede').textContent='Enter a loan to see the payment, total interest and full schedule.';['lnChartSec','lnSchedSec'].forEach(id=>$(id).hidden=true);return}
+  ['lnChartSec','lnSchedSec'].forEach(id=>$(id).hidden=false);
+  const S=R.sched,B=R.base,end=lnMonth(c,S.months),firstPmi=S.rows.find(r=>r.pmi)?S.rows[0].pmi:0,total=r2(R.pay+(+c.extra||0)+R.escrow+firstPmi);
+  $('lnTiles').innerHTML=tile(R.withX?'Payment + extra':'Monthly payment',money(R.pay+(+c.extra||0)),'',R.withX?`${money(R.pay)} required + ${money(+c.extra)} extra`:'principal + interest')
+    +(isHome?tile('Total each month',money(total),'',`with taxes, insurance${firstPmi?', PMI':''}${+c.hoa?', HOA':''}`):'')
+    +tile('Loan amount',money(R.loan),'',c.solve==='amount'&&+c.down?`price up to ${money(R.loan+R.down)} with your down payment`:`${(R.apr).toFixed(2)}% APR`)
+    +tile('Total interest',money(S.totalInterest),'exp',R.withX?`saves ${money(B.totalInterest-S.totalInterest)}`:`${money(S.totalInterest+R.loan)} paid in all`)
+    +tile('Paid off',end.toLocaleDateString(undefined,{month:'short',year:'numeric'}),'inc',R.withX?`${B.months-S.months} months sooner (${S.months} payments)`:`${S.months} payments`);
+  const what=c.name||({vehicle:'this vehicle',home:'this home',other:'this loan'})[c.type];
+  $('lnLede').innerHTML=`Borrowing <b>${money(R.loan)}</b> for ${what} at <b>${R.apr}%</b> costs <b>${money(R.pay)}</b> a month for ${B.months} months, and <b>${money(B.totalInterest)}</b> in interest.`
+    +(R.withX?` Adding ${money(+c.extra)} a month pays it off <b>${B.months-S.months} months sooner</b> and saves <b>${money(B.totalInterest-S.totalInterest)}</b>.`:'')
+    +(firstPmi?` PMI of ${money(firstPmi)} a month stops after ${S.rows.filter(r=>r.pmi).length} payments, once you owe 80% of the price.`:'');
+  // yearly groups (by 12-payment years)
+  const yrs=[];S.rows.forEach(r=>{const y=Math.floor((r.m-1)/12);(yrs[y]=yrs[y]||{y:y+1,rows:[],p:0,i:0,pmi:0}).rows.push(r);yrs[y].p+=r.principal;yrs[y].i+=r.interest;yrs[y].pmi+=r.pmi});
+  const hasPmi=S.totalPmi>0;$('lnPmiHead').hidden=!hasPmi;
+  $('lnSchedLbl').textContent=`${S.months} payments${R.withX?' with extra':''}`;
+  $('lnSched').innerHTML=yrs.map(Y=>{const last=Y.rows[Y.rows.length-1],d0=lnMonth(c,Y.rows[0].m),d1=lnMonth(c,last.m);
+    return `<tr class="mrow" onclick="this.classList.toggle('open');this.nextElementSibling.hidden=!this.nextElementSibling.hidden"><td>Year ${Y.y} <span class="sub2">${d0.toLocaleDateString(undefined,{month:'short',year:'numeric'})} – ${d1.toLocaleDateString(undefined,{month:'short',year:'numeric'})}</span></td><td class="num">${money(Y.p+Y.i)}</td><td class="num">${money(Y.p)}</td><td class="num exp">${money(Y.i)}</td>${hasPmi?`<td class="num">${money(Y.pmi)}</td>`:''}<td class="num">${money(last.balance)}</td></tr>
+    <tr class="detail" hidden><td colspan="${hasPmi?6:5}"><table>${Y.rows.map(r=>`<tr><td>${lnMonth(c,r.m).toLocaleDateString(undefined,{month:'short',year:'numeric'})} <span class="sub2">#${r.m}</span></td><td class="num">${money(r.paid)}</td><td class="num">${money(r.principal)}</td><td class="num exp">${money(r.interest)}</td>${hasPmi?`<td class="num">${money(r.pmi)}</td>`:''}<td class="num">${money(r.balance)}</td></tr>`).join('')}</table></td></tr>`}).join('')
+    +`<tr class="total"><th>Total</th><th class="num">${money(S.totalInterest+S.totalPrincipal)}</th><th class="num">${money(S.totalPrincipal)}</th><th class="num">${money(S.totalInterest)}</th>${hasPmi?`<th class="num">${money(S.totalPmi)}</th>`:''}<th></th></tr>`;
+  // chart: stacked principal (mint) + interest (charcoal) per year, balance line
+  const W=900,H=260,L=60,T=24,Bm=30,iw=W-L-12,ih=H-T-Bm,mx=Math.max(...yrs.map(Y=>Y.p+Y.i),1),bw=iw/yrs.length,cs=getComputedStyle(document.documentElement);
+  const cm=cs.getPropertyValue('--mint-2').trim(),ci=cs.getPropertyValue('--ink').trim(),cb=cs.getPropertyValue('--exp').trim(),sh=v=>'$'+(v>=1e3?(v/1e3).toFixed(v>=1e4?0:1)+'k':Math.round(v));
+  let g=`<svg viewBox="0 0 ${W} ${H}" style="stroke:none" role="img" aria-label="Principal and interest by year">`;
+  [0,.5,1].forEach(f=>g+=`<line x1="${L}" x2="${W-12}" y1="${T+ih-f*ih}" y2="${T+ih-f*ih}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-6}" y="${T+ih-f*ih+4}" font-size="11" text-anchor="end" fill="currentColor" fill-opacity=".6">${sh(mx*f)}</text>`);
+  const every=Math.ceil(yrs.length/15);
+  yrs.forEach((Y,k)=>{const hp=Y.p/mx*ih,hi=Y.i/mx*ih,x=L+bw*k+bw*.15,w=bw*.7;g+=`<rect x="${x}" y="${T+ih-hp}" width="${w}" height="${hp}" fill="${cm}"><title>Year ${Y.y} principal ${money(Y.p)}</title></rect><rect x="${x}" y="${T+ih-hp-hi}" width="${w}" height="${hi}" fill="${ci}"><title>Year ${Y.y} interest ${money(Y.i)}</title></rect>`;
+    if(k%every===0)g+=`<text x="${L+bw*k+bw/2}" y="${H-10}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity=".6">${Y.y}</text>`});
+  const bl=yrs.map((Y,k)=>`${L+bw*k+bw/2},${T+ih-(Y.rows[Y.rows.length-1].balance/R.loan)*ih}`).join(' ');
+  g+=`<polyline points="${L},${T} ${bl}" fill="none" stroke="${cb}" stroke-width="2" stroke-dasharray="5 4"/>`;
+  g+=`<g font-size="12" fill="currentColor"><rect x="${L}" y="4" width="10" height="10" fill="${cm}"/><text x="${L+14}" y="13">Principal</text><rect x="${L+90}" y="4" width="10" height="10" fill="${ci}"/><text x="${L+104}" y="13">Interest</text><line x1="${L+180}" x2="${L+198}" y1="9" y2="9" stroke="${cb}" stroke-width="2" stroke-dasharray="5 4"/><text x="${L+203}" y="13">Balance left (share of loan)</text><text x="${W-12}" y="${H-10}" text-anchor="end" fill-opacity=".6">year</text></g>`;
+  $('lnChart').innerHTML=g+'</svg>';
+}
+Object.entries(LN_FIELDS).forEach(([id,k])=>{$(id).addEventListener(id==='lnSolve'||id==='lnType'||id==='lnUnit'||id==='lnStart'?'change':'input',e=>{
+  const c={...lnInputs()},v=e.target.value;
+  if(k==='unit'&&c.term!==''&&c.unit!==v)c.term=v==='months'?Math.round(+c.term*12):Math.round(+c.term/12*100)/100;
+  c[k]=v;if(k==='loan')c.price='';state.loanCalc=c;clearTimeout(window.__lnT);
+  if(k==='solve'||k==='type'||k==='unit')save();else{renderLoan();window.__lnT=setTimeout(()=>writeCloud(),800)}})});
+$('lnToDebt').onclick=()=>{const L=lnLast;if(!L||L.R.err)return;const nm=L.c.name||({vehicle:'Vehicle loan',home:'Mortgage',other:'Loan'})[L.c.type];
+  state.debts.push({id:newId('d'),name:nm,balance:L.R.loan,apr:+L.R.apr,min:L.R.pay});save();$('lnMsg').innerHTML=`Added “${esc(nm)}” to <a href="#debts">Debt paydown</a> with a ${money(L.R.pay)} minimum.`};
+$('lnToBill').onclick=()=>{const L=lnLast;if(!L||L.R.err)return;const nm=L.c.name||({vehicle:'Car payment',home:'Mortgage payment',other:'Loan payment'})[L.c.type];
+  const S=L.R.sched,firstPmi=S.rows[0]&&S.rows[0].pmi||0,amtv=r2(L.R.pay+(+L.c.extra||0)+L.R.escrow+firstPmi),endD=lnMonth(L.c,S.months);
+  state.items.push({id:newId(''),type:'expense',name:nm,amount:amtv,category:L.c.type==='home'?'Housing':L.c.type==='vehicle'?'Car payment':'Debt payments',who:'both',freq:'monthly',date:L.c.start+'-01',end:fd(endD),note:`${L.R.apr}% loan, ${S.months} payments`});
+  save();$('lnMsg').innerHTML=`Added a ${money(amtv)} monthly “${esc(nm)}” to <a href="#recurring">Recurring expenses</a> until ${nice(fd(endD))}. Change the day of the month there if it is not the 1st.`};
+$('lnCsv').onclick=()=>{const L=lnLast;if(!L||L.R.err)return;download(`amortization-${fd(new Date())}.csv`,['Payment #,Month,Paid,Principal,Interest,PMI,Balance',...L.R.sched.rows.map(r=>[r.m,fd(lnMonth(L.c,r.m)).slice(0,7),r.paid,r.principal,r.interest,r.pmi,r.balance].join(','))].join('\n'),'text/csv')};
 
 // ---------- import / export ----------
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
