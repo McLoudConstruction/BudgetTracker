@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 <script src="debt.js"></script>
+<script src="season.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -74,7 +75,7 @@
       <form id="form" class="grid">
         <label>Type<select id="fType"><option value="expense">Expense</option><option value="income">Income</option></select></label>
         <label>Name<input id="fName" required placeholder="e.g. Rent"></label>
-        <label>Amount ($)<input id="fAmt" type="number" step="0.01" min="0" required></label>
+        <label><span id="amtLbl">Amount ($)</span><input id="fAmt" type="number" step="0.01" min="0" required></label>
         <label>Category<input id="fCat" list="cats" placeholder="e.g. Housing"></label>
         <label>How often<select id="fFreq">
           <option value="once">One time</option><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option>
@@ -82,6 +83,13 @@
         <label><span id="dateLbl">Start / first date</span><input id="fDate" type="date" required></label>
         <label id="endWrap">End date (optional)<input id="fEnd" type="date"></label>
         <label>Note<input id="fNote" placeholder="optional"></label>
+        <label id="seasWrap" class="check"><span><input type="checkbox" id="fSeas"> Amount changes by season</span><span class="hint">for utilities like electric, gas, water</span></label>
+        <div class="season" id="seasPanel" hidden>
+          <div class="inline"><label class="inl">Usual pattern <select id="fPattern"></select></label>
+            <button type="button" id="fillBtn">Fill blank months</button><span class="hint" id="seasAvg"></span></div>
+          <p class="hint">Type in any past bills you have (one year back is fine, even just a few months). Blank months are estimated from the pattern, scaled to your bills. With no bills typed, the pattern is scaled to the average amount above.</p>
+          <div class="months" id="fMonths"></div>
+        </div>
         <div class="btns"><button class="primary" type="submit" id="saveBtn">Add</button><button type="button" id="cancelBtn" hidden>Cancel</button></div>
       </form>
       <datalist id="cats"></datalist>
@@ -91,6 +99,11 @@
         <select id="filter"><option value="recurring">Recurring</option><option value="all">All</option><option value="income">Income</option><option value="expense">Expenses</option><option value="once">One time</option></select></div>
       <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Category</th><th>How often</th><th>Dates</th><th class="num">Amount</th><th class="num">Per month</th><th class="num">Per year</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
       <p class="muted" id="empty">No items yet. Add your income and bills above.</p>
+    </section>
+    <section id="seasSection" hidden>
+      <div class="sechead"><h2>Seasonal bills</h2><span class="hint">next 12 months · “Even” is what budget billing would charge</span></div>
+      <div class="scroll"><table class="seastable"><thead id="seasHead"></thead><tbody id="seasBody"></tbody></table></div>
+      <div id="seasChart" class="chart"></div>
     </section>
     <section>
       <div class="sechead"><h2>Expenses by category</h2><span class="hint">recurring items that are still running</span></div>

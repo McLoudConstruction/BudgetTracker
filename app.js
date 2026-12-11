@@ -31,6 +31,8 @@ function occurrences(it,from,to){
   for(let i=0;;i++){const d=addMonths(start,i*m);if(d>to||(end&&d>end))break;if(ok(d))out.push(d)}
   return out}
 const signed=it=>it.type==='income'?+it.amount:-it.amount;
+const amt=(it,d)=>Season.amountOn(it,d);const signedOn=(it,d)=>it.type==='income'?amt(it,d):-amt(it,d);
+const pm=it=>Season.perMonthAvg(it)??it.amount*PERMONTH[it.freq];
 const tile=(l,v,c,sub)=>`<div class="tile"><div class="lbl">${l}</div><div class="val ${c||''}">${v}</div>${sub?`<div class="sub">${sub}</div>`:''}</div>`;
 const monthAt=k=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth()+k,1)};
 const mName=k=>monthAt(k).toLocaleDateString(undefined,{month:'short',year:'numeric'});
@@ -47,7 +49,7 @@ $('menuBtn').onclick=()=>document.body.classList.toggle('navopen');$('scrim').on
 
 // ---------- derived numbers ----------
 function recurringTotals(){const t=todayD();let inc=0,exp=0;const cats={};
-  state.items.filter(i=>i.freq!=='once'&&(!i.end||pd(i.end)>=t)).forEach(i=>{const v=i.amount*PERMONTH[i.freq];if(i.type==='income')inc+=v;else{exp+=v;const c=i.category||'Uncategorized';cats[c]=(cats[c]||0)+v}});
+  state.items.filter(i=>i.freq!=='once'&&(!i.end||pd(i.end)>=t)).forEach(i=>{const v=pm(i);if(i.type==='income')inc+=v;else{exp+=v;const c=i.category||'Uncategorized';cats[c]=(cats[c]||0)+v}});
   return{inc,exp,net:inc-exp,cats}}
 function promoMonths(endStr){if(!endStr)return 0;const e=pd(endStr);let k=0;while(k<600&&monthAt(k+1)<e)k++;return k}
 // Cards + other debts as one list for the payoff engine
@@ -72,8 +74,8 @@ function renderDashboard(){
   // upcoming
   const to30=new Date(today);to30.setDate(to30.getDate()+30);
   const up=[];state.items.forEach(i=>occurrences(i,today,to30).forEach(d=>up.push({d,i})));up.sort((a,b)=>a.d-b.d);
-  $('upcoming').innerHTML=up.map(({d,i})=>`<tr><td class="sub2">${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</td><td>${esc(i.name)}<div class="sub2">${esc(i.category)}</div></td><td class="num ${i.type==='income'?'inc':'exp'}">${money(signed(i))}</td></tr>`).join('')||'<tr><td class="muted">Nothing in the next 30 days.</td></tr>';
-  const n30=up.reduce((s,{i})=>s+signed(i),0);
+  $('upcoming').innerHTML=up.map(({d,i})=>`<tr><td class="sub2">${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</td><td>${esc(i.name)}<div class="sub2">${esc(i.category)}</div></td><td class="num ${i.type==='income'?'inc':'exp'}">${money(signedOn(i,d))}</td></tr>`).join('')||'<tr><td class="muted">Nothing in the next 30 days.</td></tr>';
+  const n30=up.reduce((s,{i,d})=>s+signedOn(i,d),0);
   // cards due
   const due=state.cards.filter(c=>c.dueDay&&+c.balance>0).map(c=>({c,d:nextDue(+c.dueDay)})).sort((a,b)=>a.d-b.d);
   $('cardsDue').innerHTML=due.map(({c,d})=>`<tr><td class="sub2">${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</td><td>${esc(c.name)}${c.last4?` <span class="sub2">••${esc(c.last4)}</span>`:''}<div class="sub2">balance ${money(+c.balance)}</div></td><td class="num">${money(+c.min)} <div class="sub2">minimum</div></td></tr>`).join('')
@@ -83,11 +85,11 @@ function renderDashboard(){
   let bal=+state.startBal||0;const H=+$('horizon').value,P=[];
   for(let k=0;k<H;k++){const a=new Date(today.getFullYear(),today.getMonth()+k,1),b=new Date(today.getFullYear(),today.getMonth()+k+1,0);
     const from=k===0?today:a;let mi=0,me=0;const lines=[];
-    state.items.forEach(i=>occurrences(i,from,b).forEach(d=>{lines.push({d,i});i.type==='income'?mi+=+i.amount:me+=+i.amount}));
+    state.items.forEach(i=>occurrences(i,from,b).forEach(d=>{lines.push({d,i});i.type==='income'?mi+=amt(i,d):me+=amt(i,d)}));
     lines.sort((x,y)=>x.d-y.d);mi=r2(mi);me=r2(me);bal=r2(bal+mi-me);
     P.push({a,mi,me,net:mi-me,bal,lines})}
   $('proj').innerHTML=P.map((r,k)=>`<tr class="mrow" onclick="this.classList.toggle('open');this.nextElementSibling.hidden=!this.nextElementSibling.hidden"><td>${r.a.toLocaleDateString(undefined,{month:'long',year:'numeric'})}${k===0?' <span class="pill">from today</span>':''}</td><td class="num inc">${money(r.mi)}</td><td class="num exp">${money(r.me)}</td><td class="num ${r.net>=0?'inc':'exp'}">${money(r.net)}</td><td class="num ${r.bal>=0?'':'exp'}">${money(r.bal)}</td></tr>
-    <tr class="detail" hidden><td colspan="5">${r.lines.length?'<ul>'+r.lines.map(({d,i})=>`<li>${d.toLocaleDateString(undefined,{month:'short',day:'numeric'})} ${esc(i.name)} <span class="${i.type==='income'?'inc':'exp'}">${money(signed(i))}</span></li>`).join('')+'</ul>':'<span class="muted">Nothing scheduled.</span>'}</td></tr>`).join('')
+    <tr class="detail" hidden><td colspan="5">${r.lines.length?'<ul>'+r.lines.map(({d,i})=>`<li>${d.toLocaleDateString(undefined,{month:'short',day:'numeric'})} ${esc(i.name)} <span class="${i.type==='income'?'inc':'exp'}">${money(signedOn(i,d))}</span></li>`).join('')+'</ul>':'<span class="muted">Nothing scheduled.</span>'}</td></tr>`).join('')
     +`<tr class="total"><th>Total</th><th class="num">${money(P.reduce((s,r)=>s+r.mi,0))}</th><th class="num">${money(P.reduce((s,r)=>s+r.me,0))}</th><th class="num">${money(P.reduce((s,r)=>s+r.net,0))}</th><th class="num">${money(P[P.length-1].bal)}</th></tr>`;
   const low=P.reduce((m,r)=>r.bal<m.bal?r:m,P[0]),last=P[P.length-1],neg=P.find(r=>r.bal<0);
   $('pstats').innerHTML=`<div><span>Balance after ${H} months</span><strong class="${last.bal>=0?'':'exp'}">${money(last.bal)}</strong></div>
@@ -103,6 +105,9 @@ function renderDashboard(){
   let lede=state.items.length?`You bring in <b>${money(rt.inc)}</b> a month and spend <b>${money(rt.exp)}</b> on recurring bills, ${rt.net>=0?`leaving <b>${money(rt.net)}</b>`:`a shortfall of <b>${money(-rt.net)}</b>`}.`:'Start by adding your income and bills on the Recurring expenses page.';
   if(cardBal)lede+=` Your cards carry <b>${money(cardBal)}</b>${lim?` (${pct(cardBal/lim)} of your limits)`:''}.`;
   if(debts.length&&cur.finished)lede+=` On the ${DebtPlan.STRATEGIES[curMethod()].label.toLowerCase()} plan you are debt-free by <b>${mName(cur.monthsToPayoff)}</b>.`;
+  const seas=state.items.filter(i=>i.freq==='monthly'&&i.monthly&&i.type==='expense'&&(!i.end||pd(i.end)>=today));
+  if(seas.length){const tot=Array.from({length:12},(_,m)=>seas.reduce((s,i)=>s+(+i.monthly[m]||0),0)),hi=tot.indexOf(Math.max(...tot)),lo=tot.indexOf(Math.min(...tot));
+    lede+=` Seasonal bills run from about ${money0(tot[lo])} in ${Season.MONTHS[lo]} to ${money0(tot[hi])} in ${Season.MONTHS[hi]}.`}
   if(neg)lede+=` Your balance dips below zero in ${ml(neg.a)}.`;
   $('dashLede').innerHTML=lede;
 }
@@ -134,29 +139,61 @@ function renderRecurring(){
   $('recLede').innerHTML=nExp?`Your recurring bills come to <b>${money(rt.exp)}</b> a month, or <b>${money(rt.exp*12)}</b> a year.${top?` The biggest category is <b>${esc(top[0])}</b> at ${money(top[1])} a month.`:''} Everything here feeds the projection on the Dashboard.`:'Add the bills and income that repeat, like rent, phone, insurance and paychecks. Everything here feeds the projection on the Dashboard.';
   const f=$('filter').value;
   const items=state.items.filter(i=>f==='all'||i.type===f||(f==='once'&&i.freq==='once')||(f==='recurring'&&i.freq!=='once'))
-    .sort((a,b)=>a.type.localeCompare(b.type)||b.amount*PERMONTH[b.freq]-a.amount*PERMONTH[a.freq]||a.date.localeCompare(b.date));
+    .sort((a,b)=>a.type.localeCompare(b.type)||pm(b)-pm(a)||a.date.localeCompare(b.date));
   $('itemCount').textContent=items.length;
   $('list').innerHTML=items.map(i=>`<tr class="${i.end&&pd(i.end)<today?'ended':''}"><td>${esc(i.name)}${i.note?`<div class="sub2">${esc(i.note)}</div>`:''}</td>
-    <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${FREQ[i.freq]}</td>
+    <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${FREQ[i.freq]}${i.monthly&&i.freq==='monthly'?' <span class="pill gold">seasonal</span>':''}</td>
     <td>${i.freq==='once'?nice(i.date):'from '+nice(i.date)+(i.end?' to '+nice(i.end):'')}</td>
-    <td class="num ${i.type==='income'?'inc':'exp'}">${money(+i.amount)}</td><td class="num">${i.freq==='once'?'—':money(i.amount*PERMONTH[i.freq])}</td><td class="num">${i.freq==='once'?'—':money(i.amount*PERMONTH[i.freq]*12)}</td>
+    <td class="num ${i.type==='income'?'inc':'exp'}">${i.monthly&&i.freq==='monthly'?`${money(Math.min(...i.monthly))}–${money(Math.max(...i.monthly))}<div class="sub2">varies by season</div>`:money(+i.amount)}</td><td class="num">${i.freq==='once'?'—':money(pm(i))}</td><td class="num">${i.freq==='once'?'—':money(pm(i)*12)}</td>
     <td><button class="link" onclick="edit('${i.id}')">Edit</button><button class="link" onclick="dup('${i.id}')">Copy</button><button class="link" onclick="del('${i.id}')">Delete</button></td></tr>`).join('');
   $('empty').hidden=items.length>0;$('empty').textContent=state.items.length?'Nothing matches this filter.':'No items yet. Add your income and bills above.';
   $('cats').innerHTML=[...new Set(state.items.map(i=>i.category).filter(Boolean))].sort().map(c=>`<option value="${esc(c)}">`).join('');
+  renderSeasonal(rec);
   const cats=Object.entries(rt.cats).sort((a,b)=>b[1]-a[1]);
   $('catTable').innerHTML=cats.map(([c,v])=>`<tr><td>${esc(c)}</td><td class="num">${money(v)}</td><td class="num">${money(v*12)}</td><td><span class="bar"><i style="width:${rt.exp?v/rt.exp*100:0}%;background:var(--mint-2)"></i></span>${rt.exp?pct(v/rt.exp):''}</td></tr>`).join('')
     +(cats.length?`<tr class="total"><th>Total</th><th class="num">${money(rt.exp)}</th><th class="num">${money(rt.exp*12)}</th><th></th></tr>`:'<tr><td class="muted">No recurring expenses yet.</td></tr>');
 }
-function resetForm(){editing=null;$('form').reset();$('fFreq').value='monthly';$('fDate').value=fd(new Date());$('saveBtn').textContent='Add';$('formTitle').textContent='Add an item';$('cancelBtn').hidden=true;syncFreq()}
-function syncFreq(){const once=$('fFreq').value==='once';$('endWrap').style.visibility=once?'hidden':'visible';$('dateLbl').textContent=once?'Date':'Start / first date'}
-function fill(i){$('fType').value=i.type;$('fName').value=i.name;$('fAmt').value=i.amount;$('fCat').value=i.category||'';$('fFreq').value=i.freq;$('fDate').value=i.date;$('fEnd').value=i.end||'';$('fNote').value=i.note||'';syncFreq()}
+function renderSeasonal(rec){
+  const seas=rec.filter(i=>i.freq==='monthly'&&i.monthly);$('seasSection').hidden=!seas.length;if(!seas.length)return;
+  const ks=Array.from({length:12},(_,k)=>monthAt(k)),cm=new Date().getMonth();
+  $('seasHead').innerHTML=`<tr><th>Bill</th>${ks.map((d,k)=>`<th class="num${k===0?' now':''}">${Season.MONTHS[d.getMonth()]}${d.getMonth()===0||k===0?" '"+String(d.getFullYear()).slice(2):''}</th>`).join('')}<th class="num">Even</th></tr>`;
+  const row=(n,vals,avg,cls)=>`<tr class="${cls||''}"><td>${n}</td>${vals.map((v,k)=>`<td class="num${k===0?' now':''}">${money0(v)}</td>`).join('')}<td class="num">${money0(avg)}</td></tr>`;
+  const tot=ks.map(d=>seas.reduce((s,i)=>s+(+i.monthly[d.getMonth()]||0),0));
+  $('seasBody').innerHTML=seas.map(i=>row(esc(i.name),ks.map(d=>+i.monthly[d.getMonth()]),Season.average(i.monthly))).join('')+(seas.length>1?row('<b>Total</b>',tot,tot.reduce((a,b)=>a+b,0)/12,'total'):'');
+  // stacked bars of seasonal bills per month
+  const W=900,H=220,L=50,T=30,B=30,iw=W-L-10,ih=H-T-B,mx=Math.max(...tot,1),bw=iw/12,cols=['#2cc584','#23272b','#2563eb','#d97706','#7c3aed','#c53030'];
+  let s=`<svg viewBox="0 0 ${W} ${H}" style="stroke:none" role="img" aria-label="Seasonal bills by month">`;
+  [0,.5,1].forEach(g=>s+=`<line x1="${L}" x2="${W-10}" y1="${T+ih-g*ih}" y2="${T+ih-g*ih}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-6}" y="${T+ih-g*ih+4}" font-size="11" text-anchor="end" fill="currentColor" fill-opacity=".6">${money0(mx*g)}</text>`);
+  ks.forEach((d,k)=>{let y=T+ih;seas.forEach((i,j)=>{const h=(+i.monthly[d.getMonth()]||0)/mx*ih;y-=h;s+=`<rect x="${L+bw*k+bw*.18}" y="${y}" width="${bw*.64}" height="${h}" fill="${cols[j%cols.length]}"><title>${esc(i.name)} ${Season.MONTHS[d.getMonth()]} ${money(+i.monthly[d.getMonth()])}</title></rect>`});
+    s+=`<text x="${L+bw*k+bw/2}" y="${H-10}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity=".6">${Season.MONTHS[d.getMonth()]}</text>`});
+  s+=`<g font-size="12" fill="currentColor">${seas.map((i,j)=>`<rect x="${L+j*150}" y="0" width="10" height="10" fill="${cols[j%cols.length]}"/><text x="${L+14+j*150}" y="9">${esc(i.name).slice(0,18)}</text>`).join('')}</g>`;
+  $('seasChart').innerHTML=s+'</svg>'}
+function resetForm(){editing=null;$('form').reset();$('fFreq').value='monthly';$('fDate').value=fd(new Date());$('saveBtn').textContent='Add';$('formTitle').textContent='Add an item';$('cancelBtn').hidden=true;setMonths([]);syncFreq()}
+$('fPattern').innerHTML=Object.entries(Season.PATTERNS).map(([k,p])=>`<option value="${k}">${p.label}</option>`).join('');
+$('fMonths').innerHTML=Season.MONTHS.map((m,i)=>`<label>${m}<input type="number" step="0.01" min="0" data-m="${i}"></label>`).join('');
+const monthInputs=()=>[...document.querySelectorAll('#fMonths input')];
+function setMonths(v,est){monthInputs().forEach((el,i)=>{el.value=v[i]??'';el.classList.toggle('est',!!(est&&est[i]))});seasAvg()}
+function seasAvg(){const v=monthInputs().map(el=>el.value);const n=v.filter(x=>x!=='').length;$('seasAvg').textContent=n===12?`Average ${money(Season.average(v.map(Number)))} a month`:n?`${12-n} month${12-n>1?'s':''} blank`:''}
+function guessPattern(){const n=($('fName').value+' '+$('fCat').value).toLowerCase();return /gas|propane|furnace/.test(n)?'gasHeat':/water|sewer|trash/.test(n)?'water':/electric|power|energy/.test(n)?'electricAC':'flat'}
+function filledMonths(){const v=monthInputs().map(el=>el.value);return Season.fill(v,$('fPattern').value,parseFloat($('fAmt').value)||0)}
+$('fillBtn').onclick=()=>{const before=monthInputs().map(el=>el.value==='');setMonths(filledMonths(),before)};
+$('fMonths').oninput=e=>{e.target.classList.remove('est');seasAvg()};
+$('fSeas').onchange=()=>{if($('fSeas').checked&&!$('fPattern').dataset.touched)$('fPattern').value=guessPattern();syncFreq()};
+$('fPattern').onchange=()=>{$('fPattern').dataset.touched=1};
+function syncFreq(){const once=$('fFreq').value==='once',monthly=$('fFreq').value==='monthly';$('endWrap').style.visibility=once?'hidden':'visible';$('dateLbl').textContent=once?'Date':'Start / first date';
+  $('seasWrap').hidden=!monthly;const on=monthly&&$('fSeas').checked;$('seasPanel').hidden=!on;$('amtLbl').textContent=on?'Average bill ($)':'Amount ($)';$('fAmt').required=!on}
+function fill(i){$('fType').value=i.type;$('fName').value=i.name;$('fAmt').value=i.amount;$('fCat').value=i.category||'';$('fFreq').value=i.freq;$('fDate').value=i.date;$('fEnd').value=i.end||'';$('fNote').value=i.note||'';
+  $('fSeas').checked=!!i.monthly;$('fPattern').value=i.pattern||'flat';$('fPattern').dataset.touched=i.monthly?1:'';setMonths(i.monthly||[]);syncFreq()}
 window.edit=id=>{const i=state.items.find(x=>x.id===id);editing=id;fill(i);$('saveBtn').textContent='Save changes';$('formTitle').textContent='Edit item';$('cancelBtn').hidden=false;$('form').scrollIntoView({behavior:'smooth'})};
 window.dup=id=>{const i=state.items.find(x=>x.id===id);resetForm();fill(i);$('fName').value=i.name+' (copy)';$('form').scrollIntoView({behavior:'smooth'})};
 window.del=id=>{const i=state.items.find(x=>x.id===id);if(confirm(`Delete "${i.name}"?`)){state.items=state.items.filter(x=>x.id!==id);if(editing===id)resetForm();save()}};
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 $('form').onsubmit=e=>{e.preventDefault();
-  const it={id:editing||newId(''),type:$('fType').value,name:$('fName').value.trim(),amount:r2(parseFloat($('fAmt').value)),
+  const it={id:editing||newId(''),type:$('fType').value,name:$('fName').value.trim(),amount:r2(parseFloat($('fAmt').value)||0),
     category:$('fCat').value.trim(),freq:$('fFreq').value,date:$('fDate').value,end:$('fFreq').value==='once'?'':$('fEnd').value,note:$('fNote').value.trim()};
+  if(it.freq==='monthly'&&$('fSeas').checked){const v=monthInputs().map(el=>el.value);
+    if(!v.some(x=>x!=='')&&!it.amount){alert('Type at least one past bill, or an average bill, so the months can be filled in.');return}
+    it.monthly=filledMonths();it.pattern=$('fPattern').value;it.amount=Season.average(it.monthly)}
   if(it.end&&it.end<it.date){alert('End date is before the start date.');return}
   if(editing)state.items=state.items.map(x=>x.id===editing?it:x);else state.items.push(it);
   resetForm();save()};
