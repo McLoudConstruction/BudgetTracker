@@ -5,6 +5,8 @@ const $=id=>document.getElementById(id);
 const FREQ={once:'One time',weekly:'Weekly',biweekly:'Every 2 weeks',monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'};
 const PERMONTH={once:0,weekly:52/12,biweekly:26/12,monthly:1,quarterly:1/3,yearly:1/12};
 const SB_URL='https://eypznikqznggqsydfckn.supabase.co',SB_KEY='sb_publishable_taExmCOvcNMBZlcBMuRDDQ_GzV7BYq1';
+// Read invite / password-reset links before the Supabase client consumes the URL
+const URLF=(()=>{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));return{welcome:q.has('welcome'),type:h.get('type'),err:h.get('error_description')||q.get('error_description')}})();
 const sb=supabase.createClient(SB_URL,SB_KEY);
 function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],startBal:0,cards:[],debts:[],assets:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22}}}
 function normalize(d){const s={...blank(),...(d||{})};['items','cards','debts','assets','debtOrder'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});if(!Array.isArray(s.people)||!s.people.length)s.people=blank().people;s.consol={...blank().consol,...(s.consol||{})};if(!Array.isArray(s.consol.ids))s.consol.ids=[];return s}
@@ -566,32 +568,90 @@ $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{co
     const next=normalize(d);keep.forEach(k=>next[k]=state[k]);state=next;save()}}catch(_){alert('That file is not a budget backup.')}e.target.value=''};
 
 // ---------- saving to your private online account (Supabase; only you can read or change your row) ----------
-let user=null,saveTimer=null,saving=Promise.resolve(),dirty=false;
+// Shared household: invited people (household_members) read and write the owner's row; row-level security enforces it.
+let user=null,owner=null,isOwner=true,members=[],base=null,baseAt=null,saveTimer=null,saving=Promise.resolve(),dirty=false;
 function setStatus(html,warn){$('fileBar').innerHTML=html;$('fileBar').className='status'+(warn?' warn':'')}
 function writeCloud(){dirty=true;setStatus('Saving…');clearTimeout(saveTimer);saveTimer=setTimeout(flush,600)}
-function flush(){if(!user)return saving;const data=JSON.parse(JSON.stringify(state));dirty=false;
-  saving=saving.catch(()=>{}).then(async()=>{const{error}=await sb.from('budgets').upsert({user_id:user.id,data,updated_at:new Date().toISOString()});if(error)throw error});
-  return saving.then(()=>{if(!dirty)setStatus(`Saved to your account · ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}`)},
+const clone=o=>JSON.parse(JSON.stringify(o));
+// Three-way merge for when someone else in the household saved since we loaded: keep their changes, apply ours on top.
+// Lists of things with ids (items, cards, debts, homes, people) merge item by item; anything else, our change wins.
+function merge3(b,m,t){const out={...t},J=JSON.stringify,isList=a=>Array.isArray(a)&&a.every(x=>x&&typeof x==='object'&&x.id!=null);
+  new Set([...Object.keys(m),...Object.keys(b)]).forEach(k=>{const bv=b[k],mv=m[k],tv=t[k];if(J(mv)===J(bv))return;
+    if(isList(mv)&&isList(bv||[])&&isList(tv||[])){const bm=new Map((bv||[]).map(x=>[x.id,x])),mm=new Set(mv.map(x=>x.id));
+      const res=(tv||[]).filter(x=>!(bm.has(x.id)&&!mm.has(x.id)));const at=new Map(res.map((x,i)=>[x.id,i]));
+      mv.forEach(x=>{const old=bm.get(x.id);if(old&&J(old)===J(x))return;if(at.has(x.id))res[at.get(x.id)]=x;else{at.set(x.id,res.length);res.push(x)}});out[k]=res}
+    else out[k]=mv});
+  return out}
+function flush(){if(!user)return saving;dirty=false;let merged=false;
+  saving=saving.catch(()=>{}).then(async()=>{let out=clone(state);
+    const{data:cur,error:e1}=await sb.from('budgets').select('data,updated_at').eq('user_id',owner).maybeSingle();if(e1)throw e1;
+    if(cur&&baseAt&&cur.updated_at!==baseAt){out=merge3(base||{},out,cur.data||{});state=normalize(out);merged=true;render();renderPeople()}
+    const now=new Date().toISOString();const{error}=await sb.from('budgets').upsert({user_id:owner,data:out,updated_at:now});if(error)throw error;
+    base=clone(out);baseAt=now});
+  return saving.then(()=>{if(!dirty)setStatus((merged?'Merged with changes from your household · ':'')+`Saved · ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}`)},
     e=>{dirty=true;setStatus(`Could not save (${esc(e.message)}). Your changes are still on this page. <button class="primary" onclick="retrySave()">Try again</button>`,true)})}
 window.retrySave=()=>flush();
 window.addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault();e.returnValue=''}});
+// Pick up changes made by someone else in the household when you come back to the tab, and every minute while it is open
+async function refreshIfChanged(){if(!user||dirty||document.visibilityState!=='visible')return;
+  const{data}=await sb.from('budgets').select('data,updated_at').eq('user_id',owner).maybeSingle();
+  if(data&&data.updated_at!==baseAt&&!dirty){state=normalize(data.data);base=clone(data.data);baseAt=data.updated_at;render();renderPeople();setStatus('Updated with the latest changes from your household')}}
+document.addEventListener('visibilitychange',refreshIfChanged);setInterval(refreshIfChanged,60000);
+async function loadHousehold(){const{data,error}=await sb.from('household_members').select('member_id,owner_id,email,owner_email,invited_at');
+  if(error)throw error;members=data||[];const mine=members.find(m=>m.member_id===user.id);owner=mine?mine.owner_id:user.id;isOwner=!mine;renderHousehold()}
 async function loadCloud(){setStatus('Loading your budget…');
-  const{data,error}=await sb.from('budgets').select('data').eq('user_id',user.id).maybeSingle();
+  let data,error;try{await loadHousehold();({data,error}=await sb.from('budgets').select('data,updated_at').eq('user_id',owner).maybeSingle())}catch(e){error=e}
   if(error){setStatus(`Could not load your budget (${esc(error.message)}). <button class="primary" onclick="location.reload()">Reload</button>`,true);return false}
-  state=normalize(data?data.data:null);
+  state=normalize(data?data.data:null);base=data?clone(data.data):null;baseAt=data?data.updated_at:null;
   resetForm();render();renderPeople();
   setStatus(state.items.length||state.cards.length?'Loaded · saves automatically to your account':'Welcome! Add items under Recurring expenses, or restore a file under Import / export.',!state.items.length&&!state.cards.length);
   return true}
-function show(v){$('authView').hidden=v!=='auth';$('appView').hidden=v!=='app'}
+// ---------- who can use this budget (Settings) ----------
+function renderHousehold(){const you=' <span class="pill gold">you</span>',d=s=>s?new Date(s).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+  const ownerEmail=isOwner?user.email:(members[0]&&members[0].owner_email)||'Owner';
+  $('hhList').innerHTML=`<tr><td>${esc(ownerEmail)}${isOwner?you:''}</td><td>Owner</td><td></td><td></td></tr>`
+    +members.map(m=>`<tr><td>${esc(m.email)}${m.member_id===user.id?you:''}</td><td>Can view and edit</td><td>${d(m.invited_at)}</td><td>${isOwner?`<button class="link" onclick="hhLink('${m.member_id}')">New link</button><button class="link" onclick="hhRemove('${m.member_id}')">Remove</button>`:''}</td></tr>`).join('');
+  $('hhCount').textContent=members.length+1;
+  $('inviteForm').hidden=!isOwner;
+  $('hhLede').textContent=isOwner?'People you invite share this whole budget with you: bills, cards, debts and home and vehicle profiles. They sign in with their own email and password. Removing someone deletes their login; your data stays.'
+    :'You share this budget with the owner. Only the owner can invite or remove people.'}
+async function callUsers(body){const{data,error}=await sb.functions.invoke('manage-users',{body:{...body,origin:location.origin}});
+  if(error){let msg=error.message;try{msg=(await error.context.json()).error||msg}catch(_){}throw new Error(msg)}return data}
+function showLink(link,why){$('invLinkBox').hidden=!link;if(!link)return;$('invLink').value=link;$('invLinkWhy').innerHTML=why}
+$('invCopy').onclick=async()=>{try{await navigator.clipboard.writeText($('invLink').value);$('invCopy').textContent='Copied'}catch(_){$('invLink').select()}setTimeout(()=>$('invCopy').textContent='Copy link',1500)};
+$('inviteForm').onsubmit=async e=>{e.preventDefault();const email=$('invEmail').value.trim();$('invBtn').disabled=true;$('invMsg').textContent='Sending…';showLink(null);
+  try{const r=await callUsers({action:'invite',email});$('invEmail').value='';
+    if(r.emailed){$('invMsg').innerHTML=`Invite sent to <b>${esc(email)}</b>. The email has a link to choose a password.`}
+    else{$('invMsg').innerHTML=`<b>${esc(email)}</b> can now use this budget, but the invite email could not be sent${r.emailError?` (${esc(r.emailError)})`:''}.`;
+      showLink(r.link,'Send them this one-time link yourself, by text or email. It opens the app and asks them to choose a password. Do not open it yourself, because it would sign you in as them.')}
+    await loadHousehold()}catch(err){$('invMsg').innerHTML=`<span class="err">${esc(err.message)}</span>`}
+  $('invBtn').disabled=false};
+window.hhLink=async id=>{const m=members.find(x=>x.member_id===id);$('invMsg').textContent='Making a new link…';
+  try{const r=await callUsers({action:'link',member_id:id});$('invMsg').textContent='';showLink(r.link,`A fresh one-time link for <b>${esc(m.email)}</b>. Send it to them; it lets them sign in and choose a new password. Do not open it yourself.`)}catch(err){$('invMsg').innerHTML=`<span class="err">${esc(err.message)}</span>`}};
+window.hhRemove=async id=>{const m=members.find(x=>x.member_id===id);if(!confirm(`Remove ${m.email}? They will no longer be able to sign in. Your budget stays as it is.`))return;
+  try{await callUsers({action:'remove',member_id:id});$('invMsg').textContent=`Removed ${m.email}.`;showLink(null);await loadHousehold()}catch(err){$('invMsg').innerHTML=`<span class="err">${esc(err.message)}</span>`}};
+function show(v){$('authView').hidden=v!=='auth'&&v!=='setpw';$('appView').hidden=v!=='app';$('loginForm').hidden=v==='setpw';$('setPwForm').hidden=v!=='setpw'}
 async function enter(session){user=session.user;const nm=user.email.split('@')[0];$('whoami').textContent=user.email;$('setEmail').textContent=user.email;$('avatar').textContent=nm.charAt(0).toUpperCase();show('app');route();await loadCloud()}
+// Invite and password-reset links land here signed in; they choose a password before going in
+let pendingSession=null;
+function askPassword(session){pendingSession=session;$('setPwTitle').textContent=URLF.type==='recovery'?'Choose a new password':'Welcome! Choose a password';$('setPwFor').textContent='For '+session.user.email;show('setpw')}
+$('setPwForm').onsubmit=async e=>{e.preventDefault();$('spErr').textContent='';if($('sp1').value!==$('sp2').value){$('spErr').textContent='The two passwords do not match.';return}
+  $('spBtn').disabled=true;const{error}=await sb.auth.updateUser({password:$('sp1').value});$('spBtn').disabled=false;if(error){$('spErr').textContent=error.message;return}
+  $('setPwForm').reset();history.replaceState(null,'',location.pathname);await enter(pendingSession);setStatus('Your password is saved. Use it next time you sign in.')};
+$('forgotBtn').onclick=async()=>{const email=$('lEmail').value.trim();if(!email){$('lErr').textContent='Type your email above first.';return}
+  const{error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+'/?welcome=1'});
+  $('lErr').textContent=error?error.message:'If that email has an account, a link to choose a new password is on its way.'};
 $('loginForm').onsubmit=async e=>{e.preventDefault();$('lErr').textContent='';$('lBtn').disabled=true;
   const{data,error}=await sb.auth.signInWithPassword({email:$('lEmail').value.trim(),password:$('lPw').value});
   $('lBtn').disabled=false;if(error){$('lErr').textContent=error.message==='Invalid login credentials'?'That email and password do not match.':error.message;return}
   $('lPw').value='';await enter(data.session)};
-async function signOut(){if(dirty)await flush();await sb.auth.signOut();user=null;state=blank();show('auth')}
+async function signOut(){if(dirty)await flush();await sb.auth.signOut();user=null;owner=null;members=[];base=baseAt=null;state=blank();show('auth')}
 $('outBtn').onclick=signOut;$('outBtn2').onclick=signOut;
 $('pwForm').onsubmit=async e=>{e.preventDefault();$('pwErr').textContent='';if($('pw1').value!==$('pw2').value){$('pwErr').textContent='The two passwords do not match.';return}
   const{error}=await sb.auth.updateUser({password:$('pw1').value});if(error){$('pwErr').textContent=error.message;return}
   $('pwForm').reset();setStatus('Your new password is saved. Use it next time you sign in.')};
-async function start(){resetForm();const{data:{session}}=await sb.auth.getSession();if(session)await enter(session);else show('auth')}
+async function start(){resetForm();const{data:{session}}=await sb.auth.getSession();
+  if(session&&(URLF.welcome||URLF.type==='invite'||URLF.type==='recovery'))return askPassword(session);
+  if(session)return enter(session);show('auth');
+  if(URLF.err||URLF.welcome){$('lErr').textContent='That link has expired or was already used. Ask for a new one, or use "Forgot your password?".';history.replaceState(null,'',location.pathname)}}
 start();
