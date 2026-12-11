@@ -128,3 +128,4 @@ body,table,input,select,button{font-variant-numeric:tabular-nums}
 .legend .lg.sel{border-color:var(--mint);background:var(--tint)}.legend .lg.off{opacity:.45}.legend .lg.off b{text-decoration:line-through}
 .linkbox{margin-top:10px;padding:12px 14px;border:1px solid var(--mint);background:var(--tint);border-radius:8px;max-width:720px}
 #authView .link{margin-top:10px}
+.dnt{display:inline-block;font:700 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:#fdecec;color:var(--exp);border:1px solid #f3b4b4;margin-left:6px;vertical-align:1px}
