@@ -3,6 +3,8 @@
 // Home and vehicle loans (assets[]) are not copied into items[] or debts[]: they are added on the fly by allItems() and allDebts().
 const $=id=>document.getElementById(id);
 const FREQ={once:'One time',weekly:'Weekly',biweekly:'Every 2 weeks',semimonthly:'Twice a month',monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'};
+// Paychecks every week or every 2 weeks count as 4 or 2 a month in the budget; the 5th or 3rd in a month is shown as an extra paycheck.
+const BASEMONTH={weekly:4,biweekly:2},PERYEAR={once:0,weekly:52,biweekly:26,semimonthly:24,monthly:12,quarterly:4,yearly:1};
 const PERMONTH={once:0,weekly:52/12,biweekly:26/12,semimonthly:2,monthly:1,quarterly:1/3,yearly:1/12};
 const SB_URL='https://eypznikqznggqsydfckn.supabase.co',SB_KEY='sb_publishable_taExmCOvcNMBZlcBMuRDDQ_GzV7BYq1';
 // Read invite / password-reset links before the Supabase client consumes the URL
@@ -52,7 +54,9 @@ function catOptions(type,cur){const base=CATS[type]||CATS.expense,used=[...new S
 function setCat(v){$('fCat').innerHTML=catOptions($('fType').value,v);$('fCat').value=v||'';$('catCustomWrap').hidden=true;$('fCatCustom').value=''}
 const catValue=()=>$('fCat').value==='__custom'?$('fCatCustom').value.trim():$('fCat').value;
 function whoOptions(sel,withAll){sel.innerHTML=(withAll?'<option value="all">Everyone</option>':'')+state.people.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')+'<option value="both">Both / shared</option>'+(withAll?'<option value="">Not set</option>':'')}
-const pm=it=>Season.perMonthAvg(it)??it.amount*PERMONTH[it.freq];
+const baseN=it=>it.type==='income'?BASEMONTH[it.freq]:0;
+const pm=it=>Season.perMonthAvg(it)??it.amount*(baseN(it)||PERMONTH[it.freq]);
+const py=it=>it.freq==='monthly'?pm(it)*12:it.amount*PERYEAR[it.freq];
 const tile=(l,v,c,sub)=>`<div class="tile"><div class="lbl">${l}</div><div class="val ${c||''}">${v}</div>${sub?`<div class="sub">${sub}</div>`:''}</div>`;
 const monthAt=k=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth()+k,1)};
 const mName=k=>monthAt(k).toLocaleDateString(undefined,{month:'short',year:'numeric'});
@@ -89,9 +93,9 @@ function assetItems(){const out=[];
     if(a.kind==='home'&&+a.hoa>0){const n=S&&!S.err&&!S.paidOff?S.next:monthAt(1);out.push({id:'asset-hoa:'+a.id,asset:a.id,type:'expense',name:a.name+' HOA',amount:r2(+a.hoa),category:'Housing',who,freq:'monthly',date:fd(n),end:'',note:'HOA dues'})}});
   return out}
 const allItems=()=>state.items.concat(assetItems(),salaryItems());
-function recurringTotals(){const t=todayD();let inc=0,exp=0;const cats={};
-  allItems().filter(i=>i.freq!=='once'&&(!i.end||pd(i.end)>=t)).forEach(i=>{const v=pm(i);if(i.type==='income')inc+=v;else{exp+=v;const c=i.category||'Uncategorized';cats[c]=(cats[c]||0)+v}});
-  return{inc,exp,net:inc-exp,cats}}
+function recurringTotals(){const t=todayD();let inc=0,exp=0,incYear=0,extraYear=0;const cats={};
+  allItems().filter(i=>i.freq!=='once'&&(!i.end||pd(i.end)>=t)).forEach(i=>{const v=pm(i);if(i.type==='income'){inc+=v;incYear+=py(i);if(baseN(i))extraYear+=py(i)-v*12}else{exp+=v;const c=i.category||'Uncategorized';cats[c]=(cats[c]||0)+v}});
+  return{inc,exp,net:inc-exp,cats,incYear,extraYear}}
 function promoMonths(endStr){if(!endStr)return 0;const e=pd(endStr);let k=0;while(k<600&&monthAt(k+1)<e)k++;return k}
 // Cards + other debts as one list for the payoff engine
 function allDebts(){const order=state.debtOrder;
@@ -128,12 +132,13 @@ function renderDashboard(){
   $('startNote').innerHTML=state.accounts.length?`Starts from <b>${money(start)}</b> in ${nSp} spendable account${nSp===1?'':'s'}${protectedTotal()?`, not counting ${money(protectedTotal())} in do-not-touch savings`:''}. <a href="#accounts">Update balances</a>`:'Starts from $0. <a href="#accounts">Add your checking account</a> to start from your real balance.';
   let bal=start;const H=+$('horizon').value,P=[];
   for(let k=0;k<H;k++){const a=new Date(today.getFullYear(),today.getMonth()+k,1),b=new Date(today.getFullYear(),today.getMonth()+k+1,0);
-    const from=k===0?today:a;let mi=0,me=0;const lines=[];
-    items.forEach(i=>occurrences(i,from,b).forEach(d=>{lines.push({d,i});i.type==='income'?mi+=amt(i,d):me+=amt(i,d)}));
-    lines.sort((x,y)=>x.d-y.d);mi=r2(mi);me=r2(me);bal=r2(bal+mi-me);
-    P.push({a,mi,me,net:mi-me,bal,lines})}
-  $('proj').innerHTML=P.map((r,k)=>`<tr class="mrow" onclick="this.classList.toggle('open');this.nextElementSibling.hidden=!this.nextElementSibling.hidden"><td>${r.a.toLocaleDateString(undefined,{month:'long',year:'numeric'})}${k===0?' <span class="pill">from today</span>':''}</td><td class="num inc">${money(r.mi)}</td><td class="num exp">${money(r.me)}</td><td class="num ${r.net>=0?'inc':'exp'}">${money(r.net)}</td><td class="num ${r.bal>=0?'':'exp'}">${money(r.bal)}</td></tr>
-    <tr class="detail" hidden><td colspan="5">${r.lines.length?'<ul>'+r.lines.map(({d,i})=>`<li>${d.toLocaleDateString(undefined,{month:'short',day:'numeric'})} ${esc(i.name)} <span class="${i.type==='income'?'inc':'exp'}">${money(signedOn(i,d))}</span></li>`).join('')+'</ul>':'<span class="muted">Nothing scheduled.</span>'}</td></tr>`).join('')
+    const from=k===0?today:a;let mi=0,me=0,mx=0;const lines=[];
+    items.forEach(i=>{const n=baseN(i),xs=n?occurrences(i,a,b).slice(n).map(d=>d.getTime()):[];
+      occurrences(i,from,b).forEach(d=>{const extra=xs.includes(d.getTime());lines.push({d,i,extra});if(i.type==='income'){mi+=amt(i,d);if(extra)mx+=amt(i,d)}else me+=amt(i,d)})});
+    lines.sort((x,y)=>x.d-y.d);mi=r2(mi);me=r2(me);mx=r2(mx);bal=r2(bal+mi-me);
+    P.push({a,mi,me,mx,net:mi-me,bal,lines})}
+  $('proj').innerHTML=P.map((r,k)=>`<tr class="mrow" onclick="this.classList.toggle('open');this.nextElementSibling.hidden=!this.nextElementSibling.hidden"><td>${r.a.toLocaleDateString(undefined,{month:'long',year:'numeric'})}${k===0?' <span class="pill">from today</span>':''}</td><td class="num inc">${money(r.mi)}${r.mx?`<div class="sub2 xtra">incl. ${money(r.mx)} extra paycheck</div>`:''}</td><td class="num exp">${money(r.me)}</td><td class="num ${r.net>=0?'inc':'exp'}">${money(r.net)}</td><td class="num ${r.bal>=0?'':'exp'}">${money(r.bal)}</td></tr>
+    <tr class="detail" hidden><td colspan="5">${r.lines.length?'<ul>'+r.lines.map(({d,i,extra})=>`<li>${d.toLocaleDateString(undefined,{month:'short',day:'numeric'})} ${esc(i.name)}${extra?' <span class="pill xpill">extra paycheck</span>':''} <span class="${i.type==='income'?'inc':'exp'}">${money(signedOn(i,d))}</span></li>`).join('')+'</ul>':'<span class="muted">Nothing scheduled.</span>'}</td></tr>`).join('')
     +`<tr class="total"><th>Total</th><th class="num">${money(P.reduce((s,r)=>s+r.mi,0))}</th><th class="num">${money(P.reduce((s,r)=>s+r.me,0))}</th><th class="num">${money(P.reduce((s,r)=>s+r.net,0))}</th><th class="num">${money(P[P.length-1].bal)}</th></tr>`;
   const low=P.reduce((m,r)=>r.bal<m.bal?r:m,P[0]),last=P[P.length-1],neg=P.find(r=>r.bal<0);
   $('pstats').innerHTML=`<div><span>Balance after ${H} months</span><strong class="${last.bal>=0?'':'exp'}">${money(last.bal)}</strong></div>
@@ -144,9 +149,10 @@ function renderDashboard(){
   // tiles + summary line
   const cardBal=state.cards.reduce((s,c)=>s+(+c.balance||0),0),lim=state.cards.reduce((s,c)=>s+(+c.limit||0),0);
   const {debts,P:DP}=plans(),cur=DP[curMethod()],debtTot=debts.reduce((s,d)=>s+d.balance,0);
-  $('dashTiles').innerHTML=tile('Monthly income',money(rt.inc),'inc','recurring')+tile('Monthly expenses',money(rt.exp),'exp','recurring')+tile('Monthly net',money(rt.net),rt.net>=0?'inc':'exp','income minus expenses')
-    +(state.accounts.length?tile('Spendable cash',money(spendable()),'inc','checking')+tile('Savings',money(protectedTotal()),'',protectedTotal()?'do not touch':'none added'):'')+tile('Next 30 days',money(n30),n30>=0?'inc':'exp',`${up.length} items`)+tile('Total debt',money(debtTot),debtTot?'exp':'',debts.length?(cur.finished?'debt-free '+mName(cur.monthsToPayoff):'not shrinking yet'):'none added');
+  $('dashTiles').innerHTML=tile('Monthly income',money(rt.inc),'inc',rt.extraYear?'2 paychecks a month':'recurring')+tile('Monthly expenses',money(rt.exp),'exp','recurring')+tile('Monthly net',money(rt.net),rt.net>=0?'inc':'exp','income minus expenses')
+    +(state.accounts.length?tile('Spendable cash',money(spendable()),'inc','checking')+tile('Savings',money(protectedTotal()),'',protectedTotal()?'do not touch':'none added'):'')+(()=>{const X=P.slice(0,12).filter(r=>r.mx);return X.length?tile('Extra paychecks',money(X.reduce((s,r)=>s+r.mx,0)),'inc',X.map(r=>r.a.toLocaleDateString(undefined,{month:'short'})).join(', ')+' · next 12 months'):''})()+tile('Next 30 days',money(n30),n30>=0?'inc':'exp',`${up.length} items`)+tile('Total debt',money(debtTot),debtTot?'exp':'',debts.length?(cur.finished?'debt-free '+mName(cur.monthsToPayoff):'not shrinking yet'):'none added');
   let lede=items.length?`You bring in <b>${money(rt.inc)}</b> a month and spend <b>${money(rt.exp)}</b> on recurring bills, ${rt.net>=0?`leaving <b>${money(rt.net)}</b>`:`a shortfall of <b>${money(-rt.net)}</b>`}.`:'Start by adding your income and bills on the Recurring expenses page.';
+  {const X=P.slice(0,12).filter(r=>r.mx);if(X.length)lede+=` That counts 2 paychecks a month; the extra paychecks in ${X.map(r=>ml(r.a)).join(', ')} (<b>${money(X.reduce((s,r)=>s+r.mx,0))}</b>) come on top.`}
   if(cardBal)lede+=` Your cards carry <b>${money(cardBal)}</b>${lim?` (${pct(cardBal/lim)} of your limits)`:''}.`;
   if(debts.length&&cur.finished)lede+=` On the ${DebtPlan.STRATEGIES[curMethod()].label.toLowerCase()} plan you are debt-free by <b>${mName(cur.monthsToPayoff)}</b>.`;
   const seas=state.items.filter(i=>i.freq==='monthly'&&i.monthly&&i.type==='expense'&&(!i.end||pd(i.end)>=today));
@@ -168,11 +174,12 @@ function chart(P){
   for(let g=0;g<=4;g++){const n=mn+(mx-mn)*g/4;s+=`<line x1="${L}" x2="${W-R}" y1="${y(n)}" y2="${y(n)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-8}" y="${y(n)+4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${short(n)}</text>`}
   s+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="currentColor" stroke-opacity=".45"/>`;
   const every=Math.ceil(P.length/12);
-  P.forEach((r,k)=>{s+=`<rect x="${cx(k)-w-1}" y="${y(r.mi)}" width="${w}" height="${Math.max(0,y(0)-y(r.mi))}" fill="${ci}" rx="2"><title>${ml(r.a)} income ${money(r.mi)}</title></rect><rect x="${cx(k)+1}" y="${y(r.me)}" width="${w}" height="${Math.max(0,y(0)-y(r.me))}" fill="${ce}" rx="2"><title>${ml(r.a)} expenses ${money(r.me)}</title></rect>`;
+  const cx2='#e0a526',anyX=P.some(r=>r.mx);
+  P.forEach((r,k)=>{const base=r.mi-(r.mx||0);s+=`<rect x="${cx(k)-w-1}" y="${y(base)}" width="${w}" height="${Math.max(0,y(0)-y(base))}" fill="${ci}" rx="2"><title>${ml(r.a)} income ${money(r.mi)}${r.mx?' (incl. '+money(r.mx)+' extra paycheck)':''}</title></rect>`+(r.mx?`<rect x="${cx(k)-w-1}" y="${y(r.mi)}" width="${w}" height="${Math.max(0,y(base)-y(r.mi))}" fill="${cx2}" rx="2"><title>${ml(r.a)} extra paycheck ${money(r.mx)}</title></rect>`:'')+`<rect x="${cx(k)+1}" y="${y(r.me)}" width="${w}" height="${Math.max(0,y(0)-y(r.me))}" fill="${ce}" rx="2"><title>${ml(r.a)} expenses ${money(r.me)}</title></rect>`;
     if(k%every===0)s+=`<text x="${cx(k)}" y="${Hh-B+16}" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity=".6">${r.a.toLocaleDateString(undefined,{month:'short'})}${r.a.getMonth()===0||k===0?" '"+String(r.a.getFullYear()).slice(2):''}</text>`});
   s+=`<polyline points="${P.map((r,k)=>cx(k)+','+y(r.bal)).join(' ')}" fill="none" stroke="${ca}" stroke-width="2.5" stroke-linejoin="round"/>`;
   P.forEach((r,k)=>s+=`<circle cx="${cx(k)}" cy="${y(r.bal)}" r="3.5" fill="${r.bal<0?ce:ca}"><title>${ml(r.a)} balance ${money(r.bal)}</title></circle>`);
-  const ly=Hh-10;s+=`<g font-size="12" fill="currentColor"><rect x="${L}" y="${ly-9}" width="10" height="10" fill="${ci}"/><text x="${L+14}" y="${ly}">Income</text><rect x="${L+80}" y="${ly-9}" width="10" height="10" fill="${ce}"/><text x="${L+94}" y="${ly}">Expenses</text><line x1="${L+170}" x2="${L+188}" y1="${ly-4}" y2="${ly-4}" stroke="${ca}" stroke-width="2.5"/><text x="${L+193}" y="${ly}">Running balance</text></g>`;
+  const ly=Hh-10;s+=`<g font-size="12" fill="currentColor"><rect x="${L}" y="${ly-9}" width="10" height="10" fill="${ci}"/><text x="${L+14}" y="${ly}">Income</text><rect x="${L+80}" y="${ly-9}" width="10" height="10" fill="${ce}"/><text x="${L+94}" y="${ly}">Expenses</text><line x1="${L+170}" x2="${L+188}" y1="${ly-4}" y2="${ly-4}" stroke="${ca}" stroke-width="2.5"/><text x="${L+193}" y="${ly}">Running balance</text>${anyX?`<rect x="${L+310}" y="${ly-9}" width="10" height="10" fill="${cx2}"/><text x="${L+324}" y="${ly}">Extra paycheck</text>`:''}</g>`;
   return s+'</svg>'}
 
 function renderRecurring(){
@@ -180,7 +187,7 @@ function renderRecurring(){
   const all=allItems(),rec=all.filter(i=>i.freq!=='once'&&(!i.end||pd(i.end)>=today));
   const nExp=rec.filter(i=>i.type==='expense').length;
   $('recTiles').innerHTML=tile('Per month',money(rt.exp),'exp',`${nExp} recurring expenses`)+tile('Per year',money(rt.exp*12),'exp','at today’s amounts')
-    +tile('Income per month',money(rt.inc),'inc',money(rt.inc*12)+' a year')+tile('Left each month',money(rt.net),rt.net>=0?'inc':'exp',rt.inc?pct(rt.exp/rt.inc)+' of income goes to bills':'');
+    +tile('Income per month',money(rt.inc),'inc',rt.extraYear?`2 paychecks a month · ${money(rt.incYear)} a year incl. ${money(rt.extraYear)} in extra paychecks`:money(rt.incYear)+' a year')+tile('Left each month',money(rt.net),rt.net>=0?'inc':'exp',rt.inc?pct(rt.exp/rt.inc)+' of income goes to bills':'');
   const top=Object.entries(rt.cats).sort((a,b)=>b[1]-a[1])[0];
   $('recLede').innerHTML=nExp?`Your recurring bills come to <b>${money(rt.exp)}</b> a month, or <b>${money(rt.exp*12)}</b> a year.${top?` The biggest category is <b>${esc(top[0])}</b> at ${money(top[1])} a month.`:''} Everything here feeds the projection on the Dashboard.`:'Add the bills and income that repeat, like rent, phone, insurance and paychecks. Everything here feeds the projection on the Dashboard.';
   const f=$('filter').value,wsel=$('whoFilter'),wf=wsel.value||'all';whoOptions(wsel,true);wsel.value=wf;
@@ -190,7 +197,7 @@ function renderRecurring(){
   $('list').innerHTML=items.map(i=>`<tr class="${i.end&&pd(i.end)<today?'ended':''}"><td>${esc(i.name)}${i.asset||i.salary?' <span class="pill gold">linked</span>':''}${i.note?`<div class="sub2">${esc(i.note)}</div>`:''}</td>
     <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${esc(whoName(i.who))||'<span class="sub2">—</span>'}</td><td>${FREQ[i.freq]}${i.monthly&&i.freq==='monthly'?' <span class="pill gold">seasonal</span>':''}</td>
     <td>${i.freq==='once'?nice(i.date):'from '+nice(i.date)+(i.end?' to '+nice(i.end):'')}</td>
-    <td class="num ${i.type==='income'?'inc':'exp'}">${i.monthly&&i.freq==='monthly'?`${money(Math.min(...i.monthly))}–${money(Math.max(...i.monthly))}<div class="sub2">varies by season</div>`:money(+i.amount)}</td><td class="num">${i.freq==='once'?'—':money(pm(i))}</td><td class="num">${i.freq==='once'?'—':money(pm(i)*12)}</td>
+    <td class="num ${i.type==='income'?'inc':'exp'}">${i.monthly&&i.freq==='monthly'?`${money(Math.min(...i.monthly))}–${money(Math.max(...i.monthly))}<div class="sub2">varies by season</div>`:money(+i.amount)}</td><td class="num">${i.freq==='once'?'—':money(pm(i))}</td><td class="num">${i.freq==='once'?'—':money(py(i))}</td>
     <td>${i.salary?`<button class="link" onclick="openSalary('${i.salary}')">Edit salary</button>`:i.asset?`<button class="link" onclick="openAsset('${i.asset}')">Edit in profile</button>`:`<button class="link" onclick="edit('${i.id}')">Edit</button><button class="link" onclick="dup('${i.id}')">Copy</button><button class="link" onclick="del('${i.id}')">Delete</button>`}</td></tr>`).join('');
   $('empty').hidden=items.length>0;$('empty').textContent=all.length?'Nothing matches this filter.':'No items yet. Add your income and bills above.';
   renderSeasonal(rec);
@@ -288,7 +295,7 @@ const PAYFREQ={weekly:'Weekly',biweekly:'Every 2 weeks',semimonthly:'Twice a mon
 const FILING={single:'Single',mfj:'Married filing jointly',hoh:'Head of household'};
 let paySel=null,payEditing=null;
 const payName=s=>s.label||((whoName(s.who)&&s.who!=='both'?whoName(s.who)+'’s':'My')+' paycheck');
-const payEst=s=>Tax.estimate(s);
+const payEst=s=>({...Tax.estimate(s),freq:s.freq});
 function salaryItems(){return state.salaries.filter(s=>s.showIncome!==false&&+s.salary>0&&s.next).map(s=>{const e=payEst(s);
   return{id:'pay:'+s.id,salary:s.id,type:'income',name:payName(s),amount:e.check.net,category:'Paycheck',who:s.who||'',freq:s.freq,date:s.next,end:'',note:`Take-home from ${money0(+s.salary)} a year, ${e.year} tax estimate`}})}
 $('pyState').innerHTML='<option value="">Choose your state…</option>'+Tax.states().map(x=>`<option value="${x.code}">${esc(x.name)}${x.none?' (no income tax)':''}</option>`).join('');
@@ -299,17 +306,18 @@ function payForm(){const s={id:payEditing||newId('s')};Object.entries(PY_FIELDS)
   ['salary','k401Pct','health','localPct'].forEach(k=>s[k]=s[k]===''?'':r2(parseFloat(s[k])||0));['kids','otherDeps'].forEach(k=>s[k]=s[k]===''?'':Math.max(0,parseInt(s[k])||0));
   s.label=s.label.trim();s.showIncome=$('pyShow').checked;return s}
 function payTable(e){const rows=[['Gross pay','gross',''],['401(k) / retirement (pre-tax)','k401','ded'],['Health, dental, vision (pre-tax)','health','ded'],['Federal income tax','fed','tax'],['Social Security (6.2%)','ss','tax'],['Medicare (1.45%)','med','tax'],[e.noStateTax?`${e.stateName} income tax (none)`:`${e.stateName||'State'} income tax`,'state','tax'],['Local tax','local','tax']];
-  const per=k=>e.check[k],mo=k=>e.year_[k]/12,yr=k=>e.year_[k];
+  const bn=BASEMONTH[e.freq],per=k=>e.check[k],mo=k=>bn?e.check[k]*bn:e.year_[k]/12,yr=k=>e.year_[k];
   return rows.filter(([,k])=>k==='gross'||k==='fed'||k==='ss'||k==='med'||k==='state'||e.year_[k]>0).map(([l,k,c])=>`<tr><td>${l}</td><td class="num ${c?'exp':''}">${c?'−':''}${money(per(k))}</td><td class="num ${c?'exp':''}">${c?'−':''}${money(mo(k))}</td><td class="num ${c?'exp':''}">${c?'−':''}${money(yr(k))}</td></tr>`).join('')
-    +`<tr class="total"><th>Take-home pay</th><th class="num inc">${money(e.check.net)}</th><th class="num inc">${money(e.year_.net/12)}</th><th class="num inc">${money(e.year_.net)}</th></tr>`}
+    +`<tr class="total"><th>Take-home pay</th><th class="num inc">${money(e.check.net)}</th><th class="num inc">${money(mo('net'))}</th><th class="num inc">${money(e.year_.net)}</th></tr>`}
 function renderPayResult(){const s=payForm(),ok=+s.salary>0&&s.state;$('pyResult').hidden=!ok;if(!ok){$('pyHint').textContent='Enter a salary and pick a state to see your take-home pay.';return}
   const e=payEst(s);$('pyHint').textContent='';
   $('pyTable').innerHTML=payTable(e);
-  $('pyTiles').innerHTML=tile('Take-home per paycheck',money(e.check.net),'inc',`${PAYFREQ[s.freq]}, ${e.periods} a year`)+tile('Take-home per month',money(e.year_.net/12),'inc','average')
+  $('pyTiles').innerHTML=tile('Take-home per paycheck',money(e.check.net),'inc',`${PAYFREQ[s.freq]}, ${e.periods} a year`)+tile('Take-home per month',money(payMonth(s,e)),'inc',BASEMONTH[s.freq]?`${BASEMONTH[s.freq]} paychecks · extras on top`:'average')
     +tile('Taxes per year',money(e.year_.taxes),'exp',`${pct(e.effective)} of gross`)+tile('Federal bracket',e.marginalFed+'%','',FILING[e.status].toLowerCase());
   $('pyExtra').innerHTML=extraHtml(s,e);
   $('pyNote').innerHTML=`Estimate using ${e.year} federal and ${esc(e.stateName)} tax rules, for a single job with standard deductions. Your actual paycheck depends on your W-4 and employer.`+(e.stateNote?` <b>${esc(e.stateNote)}</b>`:'')}
 // Paydays from the start of this month through the end of next year, counted back and forward from the next payday.
+const payMonth=(s,e)=>BASEMONTH[s.freq]?e.check.net*BASEMONTH[s.freq]:e.year_.net/12;
 function payDays(s){if(!s.next||!['weekly','biweekly'].includes(s.freq))return[];const step=s.freq==='weekly'?7:14,t=todayD(),from=new Date(t.getFullYear(),t.getMonth(),1),to=new Date(t.getFullYear()+1,11,31);
   let d=pd(s.next);while(d>from)d=new Date(d.getFullYear(),d.getMonth(),d.getDate()-step);while(d<from)d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+step);
   const out=[];for(;d<=to;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+step))out.push(new Date(d));return out}
@@ -325,11 +333,12 @@ function extraHtml(s,e){if(!['weekly','biweekly'].includes(s.freq)){return ''}
   const counts=yrs.map(y=>{const c=days.filter(d=>d.getFullYear()===y).length;return {y,c}}),full=counts[1];
   const per=s.freq==='weekly'?52:26,odd=full.c>per?` <b>${full.y} has ${full.c} paydays instead of ${per}</b>, so you get one more check that year.`:'';
   return `<h3 style="margin:16px 0 6px">Months with ${n} paychecks</h3>`+(X.length?`<div class="scroll"><table><thead><tr><th>Month</th><th>Paydays</th><th class="num">Extra take-home</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">None between now and the end of next year.</p>')
-    +`<p class="hint">Based on your next payday, ${nice(s.next)}. In these months the extra check of about ${money(e.check.net)} is already counted in the projection.${odd}</p>`}
+    +`<p class="hint">Based on your next payday, ${nice(s.next)}. Your monthly budget counts ${BASEMONTH[s.freq]} paychecks (${money(payMonth(s,e))}); each extra check of about ${money(e.check.net)} comes on top and shows as an extra paycheck on its real date in the projection.${odd}</p>`}
 function renderPay(){const L=state.salaries.map(s=>({s,e:+s.salary>0&&s.state?payEst(s):null}));
+  const mon=L.reduce((a,{s,e})=>a+(e?payMonth(s,e):0),0),hasX=L.some(({s})=>BASEMONTH[s.freq]);
   const net=L.reduce((a,{e})=>a+(e?e.year_.net:0),0),tax=L.reduce((a,{e})=>a+(e?e.year_.taxes:0),0),gross=L.reduce((a,{e})=>a+(e?e.year_.gross:0),0);
-  $('payTiles').innerHTML=tile('Take-home per month',money(net/12),'inc',`${L.length} salar${L.length===1?'y':'ies'}`)+tile('Take-home per year',money(net),'inc','')+tile('Taxes per year',money(tax),'exp',gross?pct(tax/gross)+' of gross':'')+tile('Gross per year',money(gross),'','before taxes and deductions');
-  $('payLede').innerHTML=L.length?`Your household takes home about <b>${money(net/12)}</b> a month from <b>${money0(gross)}</b> in salary, after <b>${money(tax)}</b> a year in taxes. Each paycheck shows up on Recurring expenses as income on its paydays.`
+  $('payTiles').innerHTML=tile('Take-home per month',money(mon),'inc',`${L.length} salar${L.length===1?'y':'ies'}`+(hasX?' · extra paychecks on top':''))+tile('Take-home per year',money(net),'inc','')+tile('Taxes per year',money(tax),'exp',gross?pct(tax/gross)+' of gross':'')+tile('Gross per year',money(gross),'','before taxes and deductions');
+  $('payLede').innerHTML=L.length?`Your household takes home about <b>${money(mon)}</b> a month${hasX?' (2 paychecks each; the 3rd paycheck months are extra)':''} from <b>${money0(gross)}</b> in salary, after <b>${money(tax)}</b> a year in taxes. Each paycheck shows up on Recurring expenses as income on its paydays.`
     :'Enter a yearly salary and your state to see what each paycheck brings home after federal, Social Security, Medicare and state taxes. The take-home pay then shows up as income on Recurring expenses and in the projection.';
   $('payCount').textContent=L.length||'';
   $('payList').innerHTML=L.map(({s,e})=>`<tr class="${s.id===paySel?'sel':''}"><td><b>${esc(payName(s))}</b><div class="sub2">${esc(whoName(s.who)||'')}${e?' · '+esc(e.stateName):''}</div></td><td class="num">${money0(+s.salary||0)}</td><td>${PAYFREQ[s.freq]||''}${s.next?`<div class="sub2">next ${nice(s.next)}</div>`:''}${(()=>{const X=extraMonths(s);return X.length?`<div class="sub2">${s.freq==='weekly'?5:3} checks: ${X.map(a=>MONTHS[a[0].getMonth()].slice(0,3)+' ’'+String(a[0].getFullYear()).slice(2)).join(', ')}</div>`:''})()}</td>
