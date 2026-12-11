@@ -14,8 +14,8 @@
   const cfi = d => d.min > 0 ? d.balance / d.min : Infinity;
 
   const STRATEGIES = {
-    snowball: { label: 'Snowball', blurb: 'Smallest balance first', cmp: (a, b) => a.balance - b.balance || b.apr - a.apr },
-    avalanche: { label: 'Avalanche', blurb: 'Highest interest rate first', cmp: (a, b) => b.apr - a.apr || a.balance - b.balance },
+    snowball: { label: 'Snowball', blurb: 'Smallest balance first. Quick wins keep you going', cmp: (a, b) => a.balance - b.balance || b.apr - a.apr },
+    avalanche: { label: 'Avalanche', blurb: 'Highest interest rate first. Pays the least interest', cmp: (a, b) => b.apr - a.apr || a.balance - b.balance },
     cashflow: { label: 'Cash flow index', blurb: 'Lowest balance ÷ minimum first, frees up monthly cash fastest', cmp: (a, b) => cfi(a) - cfi(b) || b.apr - a.apr },
     utilization: { label: 'Highest utilization', blurb: 'Card using the most of its limit first (credit score), then highest rate', cmp: (a, b) => util(b) - util(a) || b.apr - a.apr },
     custom: { label: 'My order', blurb: 'The order you set', cmp: (a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) },
@@ -47,8 +47,9 @@
       open.forEach(id => { const d = byId[id], apr = d.promoApr != null && m <= d.promoMonths ? d.promoApr : d.apr;
         const i = r2(bal[id] * apr / 1200); bal[id] = r2(bal[id] + i); rows[id] = { interest: i, payment: 0 }; });
       let left = budget;
-      open.forEach(id => { const p = Math.min(byId[id].min, bal[id]); rows[id].payment = p; bal[id] = r2(bal[id] - p); left = r2(left - p); });
+      open.forEach(id => { const p = Math.min(byId[id].min, bal[id]); rows[id].payment = p; rows[id].min = p; bal[id] = r2(bal[id] - p); left = r2(left - p); });
       if (method !== 'minimum') for (const id of open) { if (left <= 0) break; const p = Math.min(left, bal[id]); rows[id].payment = r2(rows[id].payment + p); bal[id] = r2(bal[id] - p); left = r2(left - p); }
+      open.forEach(id => { rows[id].extra = r2(rows[id].payment - rows[id].min); });
       const done = [];
       open.forEach(id => { rows[id].balance = bal[id]; if (bal[id] <= 0 && !paidOff[id]) { paidOff[id] = m; done.push(id); } });
       const interest = r2(open.reduce((s, id) => s + rows[id].interest, 0)), paid = r2(open.reduce((s, id) => s + rows[id].payment, 0));
