@@ -131,3 +131,6 @@ body,table,input,select,button{font-variant-numeric:tabular-nums}
 .dnt{display:inline-block;font:700 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:#fdecec;color:var(--exp);border:1px solid #f3b4b4;margin-left:6px;vertical-align:1px}
 .pill.xpill{border-color:#e0a526;color:#a8740a;background:#fdf6e3}
 .sub2.xtra{color:#a8740a}
+/* Phones: 16px fields so the browser doesn't zoom in when a field is tapped */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@media (max-width:900px),(pointer:coarse){input,select,textarea{font-size:16px}}
