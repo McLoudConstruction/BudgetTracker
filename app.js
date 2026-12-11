@@ -2,15 +2,15 @@
 // Data shape: {accounts[], startBal (kept = spendable total, for older copies), items[], cards[], debts[], assets[], debtExtra, debtMethod, debtOrder[], consol{}}
 // Home and vehicle loans (assets[]) are not copied into items[] or debts[]: they are added on the fly by allItems() and allDebts().
 const $=id=>document.getElementById(id);
-const FREQ={once:'One time',weekly:'Weekly',biweekly:'Every 2 weeks',monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'};
-const PERMONTH={once:0,weekly:52/12,biweekly:26/12,monthly:1,quarterly:1/3,yearly:1/12};
+const FREQ={once:'One time',weekly:'Weekly',biweekly:'Every 2 weeks',semimonthly:'Twice a month',monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'};
+const PERMONTH={once:0,weekly:52/12,biweekly:26/12,semimonthly:2,monthly:1,quarterly:1/3,yearly:1/12};
 const SB_URL='https://eypznikqznggqsydfckn.supabase.co',SB_KEY='sb_publishable_taExmCOvcNMBZlcBMuRDDQ_GzV7BYq1';
 // Read invite / password-reset links before the Supabase client consumes the URL
 const URLF=(()=>{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));return{welcome:q.has('welcome'),type:h.get('type'),err:h.get('error_description')||q.get('error_description')}})();
 const sb=supabase.createClient(SB_URL,SB_KEY);
-function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],accounts:[],startBal:0,cards:[],debts:[],assets:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22}}}
+function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],accounts:[],salaries:[],startBal:0,cards:[],debts:[],assets:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22}}}
 function normalize(d){const had=d&&Array.isArray(d.accounts);const s={...blank(),...(d||{})};
-  // older data had one 'starting balance': it becomes a checking account the first time['items','cards','debts','assets','accounts','debtOrder'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});
+  // older data had one 'starting balance': it becomes a checking account the first time['items','cards','debts','assets','accounts','salaries','debtOrder'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});
   if(!had&&+s.startBal)s.accounts=[{id:'acct1',name:'Checking',type:'checking',balance:+s.startBal,asOf:'',who:'both',note:'From your old starting balance',protect:false}];if(!Array.isArray(s.people)||!s.people.length)s.people=blank().people;s.consol={...blank().consol,...(s.consol||{})};if(!Array.isArray(s.consol.ids))s.consol.ids=[];return s}
 let state=blank(),editing=null,editingCard=null,editingDebt=null,openAssetId=null;
 // Savings are "do not touch": only accounts without that flag count as money you can spend
@@ -32,6 +32,9 @@ function occurrences(it,from,to){
   const out=[],start=pd(it.date),end=it.end?pd(it.end):null;
   const ok=d=>d>=from&&d<=to&&(!end||d<=end);
   if(it.freq==='once'){if(ok(start))out.push(start);return out}
+  if(it.freq==='semimonthly'){const day=start.getDate(),days=day<=15?[day,day+15]:[day-15,day];
+    for(let i=0;;i++){const m0=new Date(start.getFullYear(),start.getMonth()+i,1);if(m0>to||(end&&m0>end))break;const last=new Date(m0.getFullYear(),m0.getMonth()+1,0).getDate();
+      days.forEach(dd=>{const d=new Date(m0.getFullYear(),m0.getMonth(),Math.min(dd,last));if(d>=start&&ok(d))out.push(d)})}return out}
   if(it.freq==='weekly'||it.freq==='biweekly'){const step=it.freq==='weekly'?7:14;let d=new Date(start);
     if(d<from){const k=Math.floor((from-d)/864e5/step);d.setDate(d.getDate()+k*step)}
     for(;d<=to&&(!end||d<=end);d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+step))if(ok(d))out.push(new Date(d));return out}
@@ -65,7 +68,7 @@ document.querySelectorAll('#appView input:not([type=password]):not([type=checkbo
   if(!el.name)el.name='bt_field_'+(el.id||i)});
 
 // ---------- pages ----------
-const PAGES=['dashboard','accounts','recurring','cards','debts','assets','loans','data','settings'];
+const PAGES=['dashboard','accounts','pay','recurring','cards','debts','assets','loans','data','settings'];
 function route(){const p=PAGES.includes(location.hash.slice(1))?location.hash.slice(1):'dashboard';
   document.querySelectorAll('main.page').forEach(m=>m.hidden=m.dataset.page!==p);
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.page===p));
@@ -85,7 +88,7 @@ function assetItems(){const out=[];
       pmi:S.pmiMonths?S.pmi:0,pmiEnd:S.pmiMonths&&S.pmiMonths<S.months?fd(S.pmiEnd):'',note:`${S.apr}% ${loanWord(a)}, ${S.months} payments left`+(S.escrowMo||S.pmiMonths?', with '+[S.escrowMo?'escrow':'',S.pmiMonths?'PMI':''].filter(Boolean).join(' + '):'')});
     if(a.kind==='home'&&+a.hoa>0){const n=S&&!S.err&&!S.paidOff?S.next:monthAt(1);out.push({id:'asset-hoa:'+a.id,asset:a.id,type:'expense',name:a.name+' HOA',amount:r2(+a.hoa),category:'Housing',who,freq:'monthly',date:fd(n),end:'',note:'HOA dues'})}});
   return out}
-const allItems=()=>state.items.concat(assetItems());
+const allItems=()=>state.items.concat(assetItems(),salaryItems());
 function recurringTotals(){const t=todayD();let inc=0,exp=0;const cats={};
   allItems().filter(i=>i.freq!=='once'&&(!i.end||pd(i.end)>=t)).forEach(i=>{const v=pm(i);if(i.type==='income')inc+=v;else{exp+=v;const c=i.category||'Uncategorized';cats[c]=(cats[c]||0)+v}});
   return{inc,exp,net:inc-exp,cats}}
@@ -106,7 +109,7 @@ function nextDue(day){if(!day)return null;const t=todayD();let d=new Date(t.getF
   if(d<t)d=new Date(t.getFullYear(),t.getMonth()+1,Math.min(day,new Date(t.getFullYear(),t.getMonth()+2,0).getDate()));return d}
 
 // ---------- render ----------
-function render(){renderAccounts();renderDashboard();renderRecurring();renderCards();renderDebts();renderAssets();renderLoan()}
+function render(){renderAccounts();renderPay();renderDashboard();renderRecurring();renderCards();renderDebts();renderAssets();renderLoan()}
 
 function renderDashboard(){
   const today=todayD(),rt=recurringTotals();
@@ -184,11 +187,11 @@ function renderRecurring(){
   const items=all.filter(i=>f==='all'||i.type===f||(f==='once'&&i.freq==='once')||(f==='recurring'&&i.freq!=='once')).filter(i=>wf==='all'||(i.who||'')===wf)
     .sort((a,b)=>a.type.localeCompare(b.type)||pm(b)-pm(a)||a.date.localeCompare(b.date));
   $('itemCount').textContent=items.length;
-  $('list').innerHTML=items.map(i=>`<tr class="${i.end&&pd(i.end)<today?'ended':''}"><td>${esc(i.name)}${i.asset?' <span class="pill gold">linked</span>':''}${i.note?`<div class="sub2">${esc(i.note)}</div>`:''}</td>
+  $('list').innerHTML=items.map(i=>`<tr class="${i.end&&pd(i.end)<today?'ended':''}"><td>${esc(i.name)}${i.asset||i.salary?' <span class="pill gold">linked</span>':''}${i.note?`<div class="sub2">${esc(i.note)}</div>`:''}</td>
     <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${esc(whoName(i.who))||'<span class="sub2">—</span>'}</td><td>${FREQ[i.freq]}${i.monthly&&i.freq==='monthly'?' <span class="pill gold">seasonal</span>':''}</td>
     <td>${i.freq==='once'?nice(i.date):'from '+nice(i.date)+(i.end?' to '+nice(i.end):'')}</td>
     <td class="num ${i.type==='income'?'inc':'exp'}">${i.monthly&&i.freq==='monthly'?`${money(Math.min(...i.monthly))}–${money(Math.max(...i.monthly))}<div class="sub2">varies by season</div>`:money(+i.amount)}</td><td class="num">${i.freq==='once'?'—':money(pm(i))}</td><td class="num">${i.freq==='once'?'—':money(pm(i)*12)}</td>
-    <td>${i.asset?`<button class="link" onclick="openAsset('${i.asset}')">Edit in profile</button>`:`<button class="link" onclick="edit('${i.id}')">Edit</button><button class="link" onclick="dup('${i.id}')">Copy</button><button class="link" onclick="del('${i.id}')">Delete</button>`}</td></tr>`).join('');
+    <td>${i.salary?`<button class="link" onclick="openSalary('${i.salary}')">Edit salary</button>`:i.asset?`<button class="link" onclick="openAsset('${i.asset}')">Edit in profile</button>`:`<button class="link" onclick="edit('${i.id}')">Edit</button><button class="link" onclick="dup('${i.id}')">Copy</button><button class="link" onclick="del('${i.id}')">Delete</button>`}</td></tr>`).join('');
   $('empty').hidden=items.length>0;$('empty').textContent=all.length?'Nothing matches this filter.':'No items yet. Add your income and bills above.';
   renderSeasonal(rec);
   const P=state.people,n=P.length,by=Object.fromEntries(P.map(p=>[p.id,{own:0,shared:0,inc:0}]));let unset=0,unsetInc=0;
@@ -277,6 +280,57 @@ window.delAcct=id=>{const a=state.accounts.find(x=>x.id===id);if(confirm(`Delete
 $('acForm').onsubmit=e=>{e.preventDefault();const a={id:editingAcct||newId('b'),name:$('acName').value.trim(),type:$('acType').value,balance:r2(parseFloat($('acBal').value)||0),asOf:$('acDate').value,who:$('acWho').value,note:$('acNote').value.trim(),protect:$('acProtect').checked};
   if(editingAcct)state.accounts=state.accounts.map(x=>x.id===editingAcct?a:x);else state.accounts.push(a);resetAcctForm();save()};
 $('acCancel').onclick=resetAcctForm;
+
+// ---------- take-home pay (math and 2026 tax tables in tax.js) ----------
+// salary: {id,who,label,salary,freq weekly|biweekly|semimonthly|monthly,next,status single|mfj|hoh,state,k401Pct,health,kids,otherDeps,localPct,showIncome}
+// Each salary's take-home pay is added to Recurring expenses as income on its paydays (not copied, so edits carry through).
+const PAYFREQ={weekly:'Weekly',biweekly:'Every 2 weeks',semimonthly:'Twice a month',monthly:'Monthly'};
+const FILING={single:'Single',mfj:'Married filing jointly',hoh:'Head of household'};
+let paySel=null,payEditing=null;
+const payName=s=>s.label||((whoName(s.who)&&s.who!=='both'?whoName(s.who)+'’s':'My')+' paycheck');
+const payEst=s=>Tax.estimate(s);
+function salaryItems(){return state.salaries.filter(s=>s.showIncome!==false&&+s.salary>0&&s.next).map(s=>{const e=payEst(s);
+  return{id:'pay:'+s.id,salary:s.id,type:'income',name:payName(s),amount:e.check.net,category:'Paycheck',who:s.who||'',freq:s.freq,date:s.next,end:'',note:`Take-home from ${money0(+s.salary)} a year, ${e.year} tax estimate`}})}
+$('pyState').innerHTML='<option value="">Choose your state…</option>'+Tax.states().map(x=>`<option value="${x.code}">${esc(x.name)}${x.none?' (no income tax)':''}</option>`).join('');
+$('pyFreq').innerHTML=Object.entries(PAYFREQ).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+$('pyStatus').innerHTML=Object.entries(FILING).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+const PY_FIELDS={pyWho:'who',pyLabel:'label',pySalary:'salary',pyFreq:'freq',pyNext:'next',pyStatus:'status',pyState:'state',pyK401:'k401Pct',pyHealth:'health',pyKids:'kids',pyOther:'otherDeps',pyLocal:'localPct'};
+function payForm(){const s={id:payEditing||newId('s')};Object.entries(PY_FIELDS).forEach(([f,k])=>s[k]=$(f).value);
+  ['salary','k401Pct','health','localPct'].forEach(k=>s[k]=s[k]===''?'':r2(parseFloat(s[k])||0));['kids','otherDeps'].forEach(k=>s[k]=s[k]===''?'':Math.max(0,parseInt(s[k])||0));
+  s.label=s.label.trim();s.showIncome=$('pyShow').checked;return s}
+function payTable(e){const rows=[['Gross pay','gross',''],['401(k) / retirement (pre-tax)','k401','ded'],['Health, dental, vision (pre-tax)','health','ded'],['Federal income tax','fed','tax'],['Social Security (6.2%)','ss','tax'],['Medicare (1.45%)','med','tax'],[e.noStateTax?`${e.stateName} income tax (none)`:`${e.stateName||'State'} income tax`,'state','tax'],['Local tax','local','tax']];
+  const per=k=>e.check[k],mo=k=>e.year_[k]/12,yr=k=>e.year_[k];
+  return rows.filter(([,k])=>k==='gross'||k==='fed'||k==='ss'||k==='med'||k==='state'||e.year_[k]>0).map(([l,k,c])=>`<tr><td>${l}</td><td class="num ${c?'exp':''}">${c?'−':''}${money(per(k))}</td><td class="num ${c?'exp':''}">${c?'−':''}${money(mo(k))}</td><td class="num ${c?'exp':''}">${c?'−':''}${money(yr(k))}</td></tr>`).join('')
+    +`<tr class="total"><th>Take-home pay</th><th class="num inc">${money(e.check.net)}</th><th class="num inc">${money(e.year_.net/12)}</th><th class="num inc">${money(e.year_.net)}</th></tr>`}
+function renderPayResult(){const s=payForm(),ok=+s.salary>0&&s.state;$('pyResult').hidden=!ok;if(!ok){$('pyHint').textContent='Enter a salary and pick a state to see your take-home pay.';return}
+  const e=payEst(s);$('pyHint').textContent='';
+  $('pyTable').innerHTML=payTable(e);
+  $('pyTiles').innerHTML=tile('Take-home per paycheck',money(e.check.net),'inc',`${PAYFREQ[s.freq]}, ${e.periods} a year`)+tile('Take-home per month',money(e.year_.net/12),'inc','average')
+    +tile('Taxes per year',money(e.year_.taxes),'exp',`${pct(e.effective)} of gross`)+tile('Federal bracket',e.marginalFed+'%','',FILING[e.status].toLowerCase());
+  $('pyNote').innerHTML=`Estimate using ${e.year} federal and ${esc(e.stateName)} tax rules, for a single job with standard deductions. Your actual paycheck depends on your W-4 and employer.`+(e.stateNote?` <b>${esc(e.stateNote)}</b>`:'')}
+function renderPay(){const L=state.salaries.map(s=>({s,e:+s.salary>0&&s.state?payEst(s):null}));
+  const net=L.reduce((a,{e})=>a+(e?e.year_.net:0),0),tax=L.reduce((a,{e})=>a+(e?e.year_.taxes:0),0),gross=L.reduce((a,{e})=>a+(e?e.year_.gross:0),0);
+  $('payTiles').innerHTML=tile('Take-home per month',money(net/12),'inc',`${L.length} salar${L.length===1?'y':'ies'}`)+tile('Take-home per year',money(net),'inc','')+tile('Taxes per year',money(tax),'exp',gross?pct(tax/gross)+' of gross':'')+tile('Gross per year',money(gross),'','before taxes and deductions');
+  $('payLede').innerHTML=L.length?`Your household takes home about <b>${money(net/12)}</b> a month from <b>${money0(gross)}</b> in salary, after <b>${money(tax)}</b> a year in taxes. Each paycheck shows up on Recurring expenses as income on its paydays.`
+    :'Enter a yearly salary and your state to see what each paycheck brings home after federal, Social Security, Medicare and state taxes. The take-home pay then shows up as income on Recurring expenses and in the projection.';
+  $('payCount').textContent=L.length||'';
+  $('payList').innerHTML=L.map(({s,e})=>`<tr class="${s.id===paySel?'sel':''}"><td><b>${esc(payName(s))}</b><div class="sub2">${esc(whoName(s.who)||'')}${e?' · '+esc(e.stateName):''}</div></td><td class="num">${money0(+s.salary||0)}</td><td>${PAYFREQ[s.freq]||''}${s.next?`<div class="sub2">next ${nice(s.next)}</div>`:''}</td>
+    <td class="num inc">${e?money(e.check.net):'—'}</td><td class="num">${e?money(e.year_.net):'—'}</td><td class="num exp">${e?money(e.year_.taxes):'—'}<div class="sub2">${e?pct(e.effective):''}</div></td>
+    <td><button class="link" onclick="openSalary('${s.id}')">Open</button><button class="link" onclick="delSalary('${s.id}')">Delete</button></td></tr>`).join('');
+  $('payEmpty').hidden=L.length>0}
+function fillPay(s){whoOptions($('pyWho'));Object.entries(PY_FIELDS).forEach(([f,k])=>$(f).value=s[k]??'');$('pyWho').value=s.who||'both';$('pyShow').checked=s.showIncome!==false;renderPayResult()}
+function nextFriday(){const d=todayD();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));return fd(d)}
+$('payAdd').onclick=()=>{payEditing=null;paySel=null;fillPay({freq:'biweekly',status:'single',state:'MO',next:nextFriday(),showIncome:true,who:(state.people.find(p=>!state.salaries.some(s=>s.who===p.id))||{}).id||'both'});
+  $('pyFormTitle').textContent='Add a salary';$('pySave').textContent='Add';$('pyDel').hidden=true;$('pyFormSec').hidden=false;renderPay();$('pyFormSec').scrollIntoView({behavior:'smooth'})};
+window.openSalary=id=>{const s=state.salaries.find(x=>x.id===id);if(!s)return;payEditing=id;paySel=id;fillPay(s);$('pyFormTitle').textContent='Edit '+payName(s);$('pySave').textContent='Save changes';$('pyDel').hidden=false;$('pyFormSec').hidden=false;
+  renderPay();if(location.hash!=='#pay')location.hash='#pay';setTimeout(()=>$('pyFormSec').scrollIntoView({behavior:'smooth'}),60)};
+window.delSalary=id=>{const s=state.salaries.find(x=>x.id===id);if(!s||!confirm(`Delete "${payName(s)}"? Its income also comes off Recurring expenses.`))return;state.salaries=state.salaries.filter(x=>x.id!==id);if(payEditing===id){payEditing=null;$('pyFormSec').hidden=true}save()};
+$('pyDel').onclick=()=>payEditing&&delSalary(payEditing);
+$('pyCancel').onclick=()=>{$('pyFormSec').hidden=true;payEditing=null;paySel=null;renderPay()};
+$('pyForm').addEventListener('input',renderPayResult);$('pyForm').addEventListener('change',renderPayResult);
+$('pyForm').onsubmit=e=>{e.preventDefault();const s=payForm();if(!s.state){alert('Pick your state.');return}
+  const dup=s.who&&s.who!=='both'&&state.salaries.find(x=>x.who===s.who&&x.id!==s.id);if(dup&&!confirm(`${whoName(s.who)} already has a salary (${payName(dup)}). Add another one anyway?`))return;
+  if(payEditing)state.salaries=state.salaries.map(x=>x.id===payEditing?s:x);else state.salaries.push(s);openSalary(s.id);save()};
 // ---------- credit cards ----------
 const utilBar=u=>`<span class="bar"><i class="${u>=.5?'hi':u>=.3?'mid':''}" style="width:${Math.min(100,u*100)}%"></i></span>${pct(u)}`;
 const ord=n=>n?n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th'):'—';
@@ -593,7 +647,7 @@ $('csvDebtBtn').onclick=()=>download(`budget-debts-${fd(new Date())}.csv`,['Kind
   ...state.debts.map(d=>['Loan / other',d.name,'',d.balance,'',d.apr,d.min,'','','','',''].map(q).join(',')),
   ...allDebts().filter(d=>d.asset).map(d=>[d.kind,d.name,'',d.balance,'',d.apr,d.min,'','','','',''].map(q).join(','))].join('\n'),'text/csv');
 $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items))throw 0;
-  const keep=['accounts','cards','debts','assets','debtExtra','debtMethod','debtOrder','consol'].filter(k=>!(k in d));
+  const keep=['salaries','accounts','cards','debts','assets','debtExtra','debtMethod','debtOrder','consol'].filter(k=>!(k in d));
   if(confirm(`Replace your current ${state.items.length} items with ${d.items.length} items from this backup?`+(keep.includes('cards')?' Your cards and debts stay as they are.':` This also replaces your cards (${(d.cards||[]).length}) and other debts (${(d.debts||[]).length}).`))){
     const next=normalize(d);keep.forEach(k=>next[k]=state[k]);state=next;save()}}catch(_){alert('That file is not a budget backup.')}e.target.value=''};
 
