@@ -24,6 +24,15 @@
     <label>Password<input id="lPw" type="password" autocomplete="current-password" required></label>
     <button class="primary" type="submit" id="lBtn">Sign in</button>
     <div class="err" id="lErr"></div>
+    <button type="button" class="link" id="forgotBtn">Forgot your password?</button>
+  </form>
+  <form class="panel" id="setPwForm" hidden>
+    <h2 id="setPwTitle">Welcome! Choose a password</h2>
+    <p class="hint" id="setPwFor"></p>
+    <label>New password (at least 8 characters)<input id="sp1" type="password" autocomplete="new-password" minlength="8" required></label>
+    <label>Type it again<input id="sp2" type="password" autocomplete="new-password" minlength="8" required></label>
+    <button class="primary" type="submit" id="spBtn">Save and open my budget</button>
+    <div class="err" id="spErr"></div>
   </form>
 </div>
 
@@ -337,6 +346,17 @@
       <p class="hint">Who the money belongs to. Each item can be one person's or shared by everyone ("Both").</p>
       <form id="peopleForm" class="grid narrow"><div id="peopleList" style="display:grid;gap:8px"></div>
         <div class="btns"><button type="button" id="addPerson">Add a person</button><button class="primary" type="submit">Save names</button></div><div class="hint" id="peopleMsg"></div></form>
+    </section>
+    <section>
+      <div class="sechead"><h2>Who can use this budget <span class="count" id="hhCount"></span></h2></div>
+      <p class="hint" id="hhLede"></p>
+      <div class="scroll"><table><thead><tr><th>Email</th><th>Access</th><th>Since</th><th></th></tr></thead><tbody id="hhList"></tbody></table></div>
+      <form id="inviteForm" class="grid narrow" style="margin-top:14px">
+        <label>Invite someone by email<input id="invEmail" type="email" required maxlength="200" placeholder="name@example.com"></label>
+        <div class="btns"><button class="primary" type="submit" id="invBtn">Send invite</button></div>
+      </form>
+      <div class="hint" id="invMsg"></div>
+      <div id="invLinkBox" class="linkbox" hidden><p class="hint" id="invLinkWhy"></p><div class="inline" style="flex-wrap:nowrap"><input id="invLink" readonly style="flex:1;min-width:0"><button type="button" id="invCopy">Copy link</button></div></div>
     </section>
     <section>
       <div class="sechead"><h2>Change password</h2></div>

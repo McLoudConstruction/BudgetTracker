@@ -126,3 +126,5 @@ body,table,input,select,button{font-variant-numeric:tabular-nums}
 .legend .lg{display:flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;font-size:13px;text-align:left}
 .legend .lg svg{stroke:none;flex:none}.legend .lg b{font-weight:600}.legend .lg span{color:var(--mute);font-size:12px}
 .legend .lg.sel{border-color:var(--mint);background:var(--tint)}.legend .lg.off{opacity:.45}.legend .lg.off b{text-decoration:line-through}
+.linkbox{margin-top:10px;padding:12px 14px;border:1px solid var(--mint);background:var(--tint);border-radius:8px;max-width:720px}
+#authView .link{margin-top:10px}
