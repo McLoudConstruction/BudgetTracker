@@ -307,14 +307,32 @@ function renderPayResult(){const s=payForm(),ok=+s.salary>0&&s.state;$('pyResult
   $('pyTable').innerHTML=payTable(e);
   $('pyTiles').innerHTML=tile('Take-home per paycheck',money(e.check.net),'inc',`${PAYFREQ[s.freq]}, ${e.periods} a year`)+tile('Take-home per month',money(e.year_.net/12),'inc','average')
     +tile('Taxes per year',money(e.year_.taxes),'exp',`${pct(e.effective)} of gross`)+tile('Federal bracket',e.marginalFed+'%','',FILING[e.status].toLowerCase());
+  $('pyExtra').innerHTML=extraHtml(s,e);
   $('pyNote').innerHTML=`Estimate using ${e.year} federal and ${esc(e.stateName)} tax rules, for a single job with standard deductions. Your actual paycheck depends on your W-4 and employer.`+(e.stateNote?` <b>${esc(e.stateNote)}</b>`:'')}
+// Paydays from the start of this month through the end of next year, counted back and forward from the next payday.
+function payDays(s){if(!s.next||!['weekly','biweekly'].includes(s.freq))return[];const step=s.freq==='weekly'?7:14,t=todayD(),from=new Date(t.getFullYear(),t.getMonth(),1),to=new Date(t.getFullYear()+1,11,31);
+  let d=pd(s.next);while(d>from)d=new Date(d.getFullYear(),d.getMonth(),d.getDate()-step);while(d<from)d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+step);
+  const out=[];for(;d<=to;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+step))out.push(new Date(d));return out}
+// Months with an extra paycheck: 3 for every 2 weeks, 5 for weekly.
+function extraMonths(s){const n=s.freq==='weekly'?5:3,by={};payDays(s).forEach(d=>{const k=d.getFullYear()+'-'+d.getMonth();(by[k]=by[k]||[]).push(d)});
+  return Object.values(by).filter(a=>a.length>=n)}
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const dshort=d=>d.toLocaleDateString('en-US',{month:'short',day:'numeric'});
+function extraHtml(s,e){if(!['weekly','biweekly'].includes(s.freq)){return ''}
+  if(!s.next)return '<p class="hint">Enter your next payday to see which months have an extra paycheck.</p>';
+  const n=s.freq==='weekly'?5:3,X=extraMonths(s),days=payDays(s),t=todayD(),yrs=[t.getFullYear(),t.getFullYear()+1];
+  const rows=X.map(a=>`<tr><td><b>${MONTHS[a[0].getMonth()]} ${a[0].getFullYear()}</b></td><td>${a.map(dshort).join(', ')}</td><td class="num inc">+${money(e.check.net)}</td></tr>`).join('');
+  const counts=yrs.map(y=>{const c=days.filter(d=>d.getFullYear()===y).length;return {y,c}}),full=counts[1];
+  const per=s.freq==='weekly'?52:26,odd=full.c>per?` <b>${full.y} has ${full.c} paydays instead of ${per}</b>, so you get one more check that year.`:'';
+  return `<h3 style="margin:16px 0 6px">Months with ${n} paychecks</h3>`+(X.length?`<div class="scroll"><table><thead><tr><th>Month</th><th>Paydays</th><th class="num">Extra take-home</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">None between now and the end of next year.</p>')
+    +`<p class="hint">Based on your next payday, ${nice(s.next)}. In these months the extra check of about ${money(e.check.net)} is already counted in the projection.${odd}</p>`}
 function renderPay(){const L=state.salaries.map(s=>({s,e:+s.salary>0&&s.state?payEst(s):null}));
   const net=L.reduce((a,{e})=>a+(e?e.year_.net:0),0),tax=L.reduce((a,{e})=>a+(e?e.year_.taxes:0),0),gross=L.reduce((a,{e})=>a+(e?e.year_.gross:0),0);
   $('payTiles').innerHTML=tile('Take-home per month',money(net/12),'inc',`${L.length} salar${L.length===1?'y':'ies'}`)+tile('Take-home per year',money(net),'inc','')+tile('Taxes per year',money(tax),'exp',gross?pct(tax/gross)+' of gross':'')+tile('Gross per year',money(gross),'','before taxes and deductions');
   $('payLede').innerHTML=L.length?`Your household takes home about <b>${money(net/12)}</b> a month from <b>${money0(gross)}</b> in salary, after <b>${money(tax)}</b> a year in taxes. Each paycheck shows up on Recurring expenses as income on its paydays.`
     :'Enter a yearly salary and your state to see what each paycheck brings home after federal, Social Security, Medicare and state taxes. The take-home pay then shows up as income on Recurring expenses and in the projection.';
   $('payCount').textContent=L.length||'';
-  $('payList').innerHTML=L.map(({s,e})=>`<tr class="${s.id===paySel?'sel':''}"><td><b>${esc(payName(s))}</b><div class="sub2">${esc(whoName(s.who)||'')}${e?' · '+esc(e.stateName):''}</div></td><td class="num">${money0(+s.salary||0)}</td><td>${PAYFREQ[s.freq]||''}${s.next?`<div class="sub2">next ${nice(s.next)}</div>`:''}</td>
+  $('payList').innerHTML=L.map(({s,e})=>`<tr class="${s.id===paySel?'sel':''}"><td><b>${esc(payName(s))}</b><div class="sub2">${esc(whoName(s.who)||'')}${e?' · '+esc(e.stateName):''}</div></td><td class="num">${money0(+s.salary||0)}</td><td>${PAYFREQ[s.freq]||''}${s.next?`<div class="sub2">next ${nice(s.next)}</div>`:''}${(()=>{const X=extraMonths(s);return X.length?`<div class="sub2">${s.freq==='weekly'?5:3} checks: ${X.map(a=>MONTHS[a[0].getMonth()].slice(0,3)+' ’'+String(a[0].getFullYear()).slice(2)).join(', ')}</div>`:''})()}</td>
     <td class="num inc">${e?money(e.check.net):'—'}</td><td class="num">${e?money(e.year_.net):'—'}</td><td class="num exp">${e?money(e.year_.taxes):'—'}<div class="sub2">${e?pct(e.effective):''}</div></td>
     <td><button class="link" onclick="openSalary('${s.id}')">Open</button><button class="link" onclick="delSalary('${s.id}')">Delete</button></td></tr>`).join('');
   $('payEmpty').hidden=L.length>0}
