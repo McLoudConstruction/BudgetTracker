@@ -1,5 +1,5 @@
 // Budget Tracker app. Data lives in one private row per user in Supabase (owner-only row-level security).
-// Data shape: {startBal, items[], cards[], debts[], assets[], debtExtra, debtMethod, debtOrder[], consol{}}
+// Data shape: {accounts[], startBal (kept = spendable total, for older copies), items[], cards[], debts[], assets[], debtExtra, debtMethod, debtOrder[], consol{}}
 // Home and vehicle loans (assets[]) are not copied into items[] or debts[]: they are added on the fly by allItems() and allDebts().
 const $=id=>document.getElementById(id);
 const FREQ={once:'One time',weekly:'Weekly',biweekly:'Every 2 weeks',monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'};
@@ -8,10 +8,15 @@ const SB_URL='https://eypznikqznggqsydfckn.supabase.co',SB_KEY='sb_publishable_t
 // Read invite / password-reset links before the Supabase client consumes the URL
 const URLF=(()=>{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));return{welcome:q.has('welcome'),type:h.get('type'),err:h.get('error_description')||q.get('error_description')}})();
 const sb=supabase.createClient(SB_URL,SB_KEY);
-function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],startBal:0,cards:[],debts:[],assets:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22}}}
-function normalize(d){const s={...blank(),...(d||{})};['items','cards','debts','assets','debtOrder'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});if(!Array.isArray(s.people)||!s.people.length)s.people=blank().people;s.consol={...blank().consol,...(s.consol||{})};if(!Array.isArray(s.consol.ids))s.consol.ids=[];return s}
+function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],accounts:[],startBal:0,cards:[],debts:[],assets:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22}}}
+function normalize(d){const had=d&&Array.isArray(d.accounts);const s={...blank(),...(d||{})};
+  // older data had one 'starting balance': it becomes a checking account the first time['items','cards','debts','assets','accounts','debtOrder'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});
+  if(!had&&+s.startBal)s.accounts=[{id:'acct1',name:'Checking',type:'checking',balance:+s.startBal,asOf:'',who:'both',note:'From your old starting balance',protect:false}];if(!Array.isArray(s.people)||!s.people.length)s.people=blank().people;s.consol={...blank().consol,...(s.consol||{})};if(!Array.isArray(s.consol.ids))s.consol.ids=[];return s}
 let state=blank(),editing=null,editingCard=null,editingDebt=null,openAssetId=null;
-function save(){render();writeCloud()}
+// Savings are "do not touch": only accounts without that flag count as money you can spend
+const spendable=()=>state.accounts.filter(a=>!a.protect).reduce((s,a)=>s+(+a.balance||0),0);
+const protectedTotal=()=>state.accounts.filter(a=>a.protect).reduce((s,a)=>s+(+a.balance||0),0);
+function save(){state.startBal=r2(spendable());render();writeCloud()}
 const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const money0=n=>(n<0?'-':'')+'$'+Math.abs(Math.round(n)).toLocaleString();
 const pct=n=>(Math.round(n*1000)/10)+'%';
@@ -60,7 +65,7 @@ document.querySelectorAll('#appView input:not([type=password]):not([type=checkbo
   if(!el.name)el.name='bt_field_'+(el.id||i)});
 
 // ---------- pages ----------
-const PAGES=['dashboard','recurring','cards','debts','assets','loans','data','settings'];
+const PAGES=['dashboard','accounts','recurring','cards','debts','assets','loans','data','settings'];
 function route(){const p=PAGES.includes(location.hash.slice(1))?location.hash.slice(1):'dashboard';
   document.querySelectorAll('main.page').forEach(m=>m.hidden=m.dataset.page!==p);
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.page===p));
@@ -101,7 +106,7 @@ function nextDue(day){if(!day)return null;const t=todayD();let d=new Date(t.getF
   if(d<t)d=new Date(t.getFullYear(),t.getMonth()+1,Math.min(day,new Date(t.getFullYear(),t.getMonth()+2,0).getDate()));return d}
 
 // ---------- render ----------
-function render(){renderDashboard();renderRecurring();renderCards();renderDebts();renderAssets();renderLoan()}
+function render(){renderAccounts();renderDashboard();renderRecurring();renderCards();renderDebts();renderAssets();renderLoan()}
 
 function renderDashboard(){
   const today=todayD(),rt=recurringTotals();
@@ -116,8 +121,9 @@ function renderDashboard(){
   $('cardsDue').innerHTML=due.map(({c,d})=>`<tr><td class="sub2">${d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</td><td>${esc(c.name)}${c.last4?` <span class="sub2">••${esc(c.last4)}</span>`:''}<div class="sub2">balance ${money(+c.balance)}</div></td><td class="num">${money(+c.min)} <div class="sub2">minimum</div></td></tr>`).join('')
     ||`<tr><td class="muted">${state.cards.length?'Add a due day to your cards to see them here.':'No cards yet. Add them on the Credit cards page.'}</td></tr>`;
   // projection, starting today (earlier items this month are assumed to be in the starting balance)
-  if(document.activeElement!==$('startBal'))$('startBal').value=state.startBal||'';
-  let bal=+state.startBal||0;const H=+$('horizon').value,P=[];
+  const start=r2(spendable()),nSp=state.accounts.filter(a=>!a.protect).length;
+  $('startNote').innerHTML=state.accounts.length?`Starts from <b>${money(start)}</b> in ${nSp} spendable account${nSp===1?'':'s'}${protectedTotal()?`, not counting ${money(protectedTotal())} in do-not-touch savings`:''}. <a href="#accounts">Update balances</a>`:'Starts from $0. <a href="#accounts">Add your checking account</a> to start from your real balance.';
+  let bal=start;const H=+$('horizon').value,P=[];
   for(let k=0;k<H;k++){const a=new Date(today.getFullYear(),today.getMonth()+k,1),b=new Date(today.getFullYear(),today.getMonth()+k+1,0);
     const from=k===0?today:a;let mi=0,me=0;const lines=[];
     items.forEach(i=>occurrences(i,from,b).forEach(d=>{lines.push({d,i});i.type==='income'?mi+=amt(i,d):me+=amt(i,d)}));
@@ -129,14 +135,14 @@ function renderDashboard(){
   const low=P.reduce((m,r)=>r.bal<m.bal?r:m,P[0]),last=P[P.length-1],neg=P.find(r=>r.bal<0);
   $('pstats').innerHTML=`<div><span>Balance after ${H} months</span><strong class="${last.bal>=0?'':'exp'}">${money(last.bal)}</strong></div>
     <div><span>Lowest point</span><strong class="${low.bal>=0?'':'exp'}">${money(low.bal)}</strong> <span>${ml(low.a)}</span></div>
-    <div><span>Average monthly net</span><strong class="${last.bal-(+state.startBal||0)>=0?'inc':'exp'}">${money((last.bal-(+state.startBal||0))/H)}</strong></div>`;
+    <div><span>Average monthly net</span><strong class="${last.bal-start>=0?'inc':'exp'}">${money((last.bal-start)/H)}</strong></div>`;
   $('pwarn').hidden=!neg;if(neg)$('pwarn').textContent=`Heads up: your balance drops below zero in ${ml(neg.a)}.`;
   $('pchart').innerHTML=chart(P);
   // tiles + summary line
   const cardBal=state.cards.reduce((s,c)=>s+(+c.balance||0),0),lim=state.cards.reduce((s,c)=>s+(+c.limit||0),0);
   const {debts,P:DP}=plans(),cur=DP[curMethod()],debtTot=debts.reduce((s,d)=>s+d.balance,0);
   $('dashTiles').innerHTML=tile('Monthly income',money(rt.inc),'inc','recurring')+tile('Monthly expenses',money(rt.exp),'exp','recurring')+tile('Monthly net',money(rt.net),rt.net>=0?'inc':'exp','income minus expenses')
-    +tile('Next 30 days',money(n30),n30>=0?'inc':'exp',`${up.length} items`)+tile('Total debt',money(debtTot),debtTot?'exp':'',debts.length?(cur.finished?'debt-free '+mName(cur.monthsToPayoff):'not shrinking yet'):'none added');
+    +(state.accounts.length?tile('Spendable cash',money(spendable()),'inc','checking')+tile('Savings',money(protectedTotal()),'',protectedTotal()?'do not touch':'none added'):'')+tile('Next 30 days',money(n30),n30>=0?'inc':'exp',`${up.length} items`)+tile('Total debt',money(debtTot),debtTot?'exp':'',debts.length?(cur.finished?'debt-free '+mName(cur.monthsToPayoff):'not shrinking yet'):'none added');
   let lede=items.length?`You bring in <b>${money(rt.inc)}</b> a month and spend <b>${money(rt.exp)}</b> on recurring bills, ${rt.net>=0?`leaving <b>${money(rt.net)}</b>`:`a shortfall of <b>${money(-rt.net)}</b>`}.`:'Start by adding your income and bills on the Recurring expenses page.';
   if(cardBal)lede+=` Your cards carry <b>${money(cardBal)}</b>${lim?` (${pct(cardBal/lim)} of your limits)`:''}.`;
   if(debts.length&&cur.finished)lede+=` On the ${DebtPlan.STRATEGIES[curMethod()].label.toLowerCase()} plan you are debt-free by <b>${mName(cur.monthsToPayoff)}</b>.`;
@@ -245,8 +251,32 @@ $('addPerson').onclick=()=>{state.people.push({id:newId('p'),name:'Person '+(sta
 window.removePerson=id=>{const used=state.items.filter(i=>i.who===id).length;if(!confirm(`Remove ${whoName(id)}?`+(used?` Their ${used} item${used>1?'s':''} will show as "Not set".`:'')))return;state.people=state.people.filter(p=>p.id!==id);state.items.concat(state.assets).forEach(i=>{if(i.who===id)i.who=''});save();renderPeople()};
 $('peopleForm').onsubmit=e=>{e.preventDefault();document.querySelectorAll('#peopleList input').forEach(el=>{const p=state.people.find(x=>x.id===el.dataset.pid);if(p)p.name=el.value.trim()||p.name});save();resetForm();renderPeople();$('peopleMsg').textContent='Saved.'};
 $('cancelBtn').onclick=resetForm;$('fFreq').onchange=syncFreq;$('filter').onchange=render;$('whoFilter').onchange=render;$('horizon').onchange=render;
-$('startBal').onchange=e=>{state.startBal=parseFloat(e.target.value)||0;save()};
 
+
+// ---------- bank accounts ----------
+// account: {id,name,type checking|savings,balance,asOf,who,note,protect}. Savings start out "do not touch" (protect),
+// which keeps them out of the projection's starting balance and everything that counts money you can spend.
+let editingAcct=null;
+function renderAccounts(){const A=state.accounts,sp=spendable(),pr=protectedTotal(),oldest=A.filter(a=>a.asOf).sort((x,y)=>x.asOf.localeCompare(y.asOf))[0];
+  $('acTiles').innerHTML=tile('Spendable',money(sp),'inc',(n=>`${n} account${n===1?'':'s'}, used by the projection`)(A.filter(a=>!a.protect).length))+tile('Do not touch',money(pr),'',(n=>`${n} account${n===1?'':'s'}, left out of spending`)(A.filter(a=>a.protect).length))+tile('Total in the bank',money(sp+pr),'',A.length+' account'+(A.length===1?'':'s'));
+  $('acLede').innerHTML=A.length?`You have <b>${money(sp)}</b> you can spend${pr?` and <b>${money(pr)}</b> set aside that is <b>not to be touched</b>`:''}. The Dashboard projection starts from the spendable amount only.${oldest?` Oldest balance is from ${nice(oldest.asOf)}; update it when you check your bank.`:''}`
+    :'Add your checking and savings accounts with today’s balances. Checking is what you can spend and is where the projection starts. Savings is marked Do not touch automatically.';
+  $('acCount').textContent=A.length||'';
+  $('acList').innerHTML=A.slice().sort((x,y)=>(x.protect-y.protect)||(+y.balance-+x.balance)).map(a=>`<tr><td><b>${esc(a.name)}</b>${a.protect?' <span class="dnt">Do not touch</span>':''}${a.note?`<div class="sub2">${esc(a.note)}</div>`:''}</td>
+    <td>${a.type==='savings'?'Savings':'Checking'}</td><td>${esc(whoName(a.who))||'<span class="sub2">—</span>'}</td><td class="num ${a.protect?'':'inc'}">${money(+a.balance||0)}</td><td>${a.asOf?nice(a.asOf):'<span class="sub2">—</span>'}</td>
+    <td><button class="link" onclick="editAcct('${a.id}')">Edit</button><button class="link" onclick="delAcct('${a.id}')">Delete</button></td></tr>`).join('')
+    +(A.length>1?`<tr class="total"><th>Total</th><th></th><th></th><th class="num">${money(sp+pr)}</th><th></th><th></th></tr>`:'');
+  $('acEmpty').hidden=A.length>0}
+function resetAcctForm(){editingAcct=null;$('acForm').reset();whoOptions($('acWho'));$('acWho').value='both';$('acDate').value=fd(new Date());$('acType').value='checking';$('acProtect').checked=false;delete $('acProtect').dataset.touched;
+  $('acSave').textContent='Add account';$('acFormTitle').textContent='Add an account';$('acCancel').hidden=true}
+$('acType').onchange=()=>{if(!$('acProtect').dataset.touched)$('acProtect').checked=$('acType').value==='savings'};
+$('acProtect').onchange=()=>{$('acProtect').dataset.touched=1};
+window.editAcct=id=>{const a=state.accounts.find(x=>x.id===id);editingAcct=id;whoOptions($('acWho'));$('acName').value=a.name;$('acType').value=a.type;$('acBal').value=a.balance;$('acDate').value=a.asOf||'';$('acWho').value=a.who||'both';$('acNote').value=a.note||'';
+  $('acProtect').checked=!!a.protect;$('acProtect').dataset.touched=1;$('acSave').textContent='Save changes';$('acFormTitle').textContent='Edit account';$('acCancel').hidden=false;$('acForm').scrollIntoView({behavior:'smooth'})};
+window.delAcct=id=>{const a=state.accounts.find(x=>x.id===id);if(confirm(`Delete "${a.name}"?`)){state.accounts=state.accounts.filter(x=>x.id!==id);if(editingAcct===id)resetAcctForm();save()}};
+$('acForm').onsubmit=e=>{e.preventDefault();const a={id:editingAcct||newId('b'),name:$('acName').value.trim(),type:$('acType').value,balance:r2(parseFloat($('acBal').value)||0),asOf:$('acDate').value,who:$('acWho').value,note:$('acNote').value.trim(),protect:$('acProtect').checked};
+  if(editingAcct)state.accounts=state.accounts.map(x=>x.id===editingAcct?a:x);else state.accounts.push(a);resetAcctForm();save()};
+$('acCancel').onclick=resetAcctForm;
 // ---------- credit cards ----------
 const utilBar=u=>`<span class="bar"><i class="${u>=.5?'hi':u>=.3?'mid':''}" style="width:${Math.min(100,u*100)}%"></i></span>${pct(u)}`;
 const ord=n=>n?n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th'):'—';
@@ -299,7 +329,7 @@ function renderDebts(){
   $('dEmpty').hidden=debts.length>0;
   ['dPlanCard','dSchedCard','dConsCard'].forEach(id=>$(id).hidden=!debts.length);
   const total=debts.reduce((s,d)=>s+d.balance,0),mins=debts.reduce((s,d)=>s+d.min,0),net=recurringTotals().net;
-  $('dExtraHint').innerHTML=`Your monthly debt payment: <b>${money(mins+extra)}</b> (${money(mins)} in minimums${extra?` + ${money(extra)} extra`:''}).`+(net>0?` Your recurring monthly net is ${money(net)}, a rough ceiling for the extra amount.`:'');
+  $('dExtraHint').innerHTML=`Your monthly debt payment: <b>${money(mins+extra)}</b> (${money(mins)} in minimums${extra?` + ${money(extra)} extra`:''}).`+(net>0?` Your recurring monthly net is ${money(net)}, a rough ceiling for the extra amount. Savings marked Do not touch are never counted.`:'');
   if(!debts.length){$('dstats').innerHTML=tile('Total debt',money(0));$('debtLede').innerHTML='Add your credit cards and any loans, then pick a strategy to see when you will be debt-free.';return}
   $('dstats').innerHTML=tile('Total debt',money(total),'exp',`${debts.length} debts`)+tile('Monthly payment',money(cur.budget),'','minimums + extra')
     +tile('Debt-free',cur.finished?mName(cur.monthsToPayoff):'Never','inc',cur.finished?`${cur.monthsToPayoff} months`:'payments too low')+tile('Total interest',cur.finished?money(cur.totalInterest):'—','exp',S[method].label);
@@ -563,7 +593,7 @@ $('csvDebtBtn').onclick=()=>download(`budget-debts-${fd(new Date())}.csv`,['Kind
   ...state.debts.map(d=>['Loan / other',d.name,'',d.balance,'',d.apr,d.min,'','','','',''].map(q).join(',')),
   ...allDebts().filter(d=>d.asset).map(d=>[d.kind,d.name,'',d.balance,'',d.apr,d.min,'','','','',''].map(q).join(','))].join('\n'),'text/csv');
 $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items))throw 0;
-  const keep=['cards','debts','assets','debtExtra','debtMethod','debtOrder','consol'].filter(k=>!(k in d));
+  const keep=['accounts','cards','debts','assets','debtExtra','debtMethod','debtOrder','consol'].filter(k=>!(k in d));
   if(confirm(`Replace your current ${state.items.length} items with ${d.items.length} items from this backup?`+(keep.includes('cards')?' Your cards and debts stay as they are.':` This also replaces your cards (${(d.cards||[]).length}) and other debts (${(d.debts||[]).length}).`))){
     const next=normalize(d);keep.forEach(k=>next[k]=state[k]);state=next;save()}}catch(_){alert('That file is not a budget backup.')}e.target.value=''};
 
@@ -603,7 +633,7 @@ async function loadCloud(){setStatus('Loading your budget…');
   let data,error;try{await loadHousehold();({data,error}=await sb.from('budgets').select('data,updated_at').eq('user_id',owner).maybeSingle())}catch(e){error=e}
   if(error){setStatus(`Could not load your budget (${esc(error.message)}). <button class="primary" onclick="location.reload()">Reload</button>`,true);return false}
   state=normalize(data?data.data:null);base=data?clone(data.data):null;baseAt=data?data.updated_at:null;
-  resetForm();render();renderPeople();
+  resetForm();resetAcctForm();render();renderPeople();
   setStatus(state.items.length||state.cards.length?'Loaded · saves automatically to your account':'Welcome! Add items under Recurring expenses, or restore a file under Import / export.',!state.items.length&&!state.cards.length);
   return true}
 // ---------- who can use this budget (Settings) ----------

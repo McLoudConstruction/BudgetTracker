@@ -41,6 +41,7 @@
   <div class="brand"><span class="script">Budget</span><span class="caps">Tracker</span></div>
   <nav id="nav">
     <a href="#dashboard" data-page="dashboard"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Dashboard</a>
+    <a href="#accounts" data-page="accounts"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>Accounts</a>
     <a href="#recurring" data-page="recurring"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Recurring expenses</a>
     <a href="#cards" data-page="cards"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Credit cards</a>
     <a href="#debts" data-page="debts"><svg viewBox="0 0 24 24"><path d="M3 6l7 7 4-4 7 7"/><path d="M21 10v6h-6"/></svg>Debt paydown</a>
@@ -63,9 +64,8 @@
     <div class="tiles" id="dashTiles"></div>
     <section>
       <div class="sechead"><h2>Projection</h2>
-        <div class="inline"><label class="inl">Starting balance $<input id="startBal" type="number" step="0.01"></label>
-        <select id="horizon"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="24">24 months</option></select></div></div>
-      <div class="minitiles" id="pstats"></div><p class="warn" id="pwarn" hidden></p>
+        <div class="inline"><select id="horizon"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="24">24 months</option></select></div></div>
+      <p class="hint" id="startNote"></p><div class="minitiles" id="pstats"></div><p class="warn" id="pwarn" hidden></p>
       <div id="pchart" class="chart"></div>
       <div class="scroll"><table><thead><tr><th>Month <span class="hint">(click for details)</span></th><th class="num">Income</th><th class="num">Expenses</th><th class="num">Net</th><th class="num">Running balance</th></tr></thead><tbody id="proj"></tbody></table></div>
     </section>
@@ -79,6 +79,32 @@
   </main>
 
   <!-- RECURRING -->
+  <!-- ACCOUNTS -->
+  <main class="page" data-page="accounts" hidden>
+    <div class="pagehead"><h1>Accounts</h1></div>
+    <p class="lede" id="acLede"></p>
+    <div class="tiles" id="acTiles"></div>
+    <section>
+      <div class="sechead"><h2 id="acFormTitle">Add an account</h2></div>
+      <form id="acForm" class="grid">
+        <label>Account name<input id="acName" required maxlength="60" placeholder="e.g. Joint checking"></label>
+        <label>Type<select id="acType"><option value="checking">Checking</option><option value="savings">Savings</option></select></label>
+        <label>Balance ($)<input id="acBal" type="number" step="0.01" required></label>
+        <label>Balance as of<input id="acDate" type="date"></label>
+        <label>Whose<select id="acWho"></select></label>
+        <label>Note<input id="acNote" placeholder="optional" maxlength="120"></label>
+        <label class="check"><span><input type="checkbox" id="acProtect"> Do not touch</span><span class="hint">on for savings; kept out of the projection and spending money</span></label>
+        <div class="btns"><button class="primary" type="submit" id="acSave">Add account</button><button type="button" id="acCancel" hidden>Cancel</button></div>
+      </form>
+      <p class="hint">Only a name and balance are stored. Never enter account or routing numbers.</p>
+    </section>
+    <section>
+      <div class="sechead"><h2>Your accounts <span class="count" id="acCount"></span></h2></div>
+      <div class="scroll"><table><thead><tr><th>Account</th><th>Type</th><th>Whose</th><th class="num">Balance</th><th>As of</th><th></th></tr></thead><tbody id="acList"></tbody></table></div>
+      <p class="muted" id="acEmpty">No accounts yet.</p>
+    </section>
+  </main>
+
   <main class="page" data-page="recurring" hidden>
     <div class="pagehead"><h1>Recurring expenses</h1></div>
     <p class="lede" id="recLede"></p>
