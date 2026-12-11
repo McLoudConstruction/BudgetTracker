@@ -111,3 +111,6 @@ label.check{display:grid;gap:2px;align-self:center;grid-column:span 2}label.chec
 .months input.est{color:var(--mute);font-style:italic}
 .seastable td,.seastable th{padding:8px 6px}.seastable .now{background:var(--tint);font-weight:700}
 @media (max-width:860px){.months{grid-template-columns:repeat(3,1fr)}}
+
+#lnForm label.solved input{background:var(--tint);border-color:var(--mint);font-weight:700}
+.grid label{min-width:0}.grid input,.grid select{width:100%;min-width:0}
