@@ -55,7 +55,7 @@ button.link{border:none;background:none;color:var(--ink);padding:2px 5px;font-we
 button.link:hover{color:var(--acc)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;align-items:end}
 .grid.narrow{max-width:520px;grid-template-columns:1fr}
-.btns{display:flex;gap:8px}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:middle}
 th{font:600 11px var(--mono);letter-spacing:.1em;color:var(--mute);text-transform:uppercase}
@@ -114,3 +114,4 @@ label.check{display:grid;gap:2px;align-self:center;grid-column:span 2}label.chec
 
 #lnForm label.solved input{background:var(--tint);border-color:var(--mint);font-weight:700}
 .grid label{min-width:0}.grid input,.grid select{width:100%;min-width:0}
+.grid .inline select{width:auto;flex:none}
