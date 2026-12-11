@@ -12,6 +12,7 @@
 <script src="season.js"></script>
 <script src="loan.js"></script>
 <script src="assets.js"></script>
+<script src="tax.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -42,6 +43,7 @@
   <nav id="nav">
     <a href="#dashboard" data-page="dashboard"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Dashboard</a>
     <a href="#accounts" data-page="accounts"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>Accounts</a>
+    <a href="#pay" data-page="pay"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>Take-home pay</a>
     <a href="#recurring" data-page="recurring"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Recurring expenses</a>
     <a href="#cards" data-page="cards"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Credit cards</a>
     <a href="#debts" data-page="debts"><svg viewBox="0 0 24 24"><path d="M3 6l7 7 4-4 7 7"/><path d="M21 10v6h-6"/></svg>Debt paydown</a>
@@ -105,6 +107,45 @@
     </section>
   </main>
 
+  <!-- TAKE-HOME PAY -->
+  <main class="page" data-page="pay" hidden>
+    <div class="pagehead"><h1>Take-home pay</h1></div>
+    <p class="lede" id="payLede"></p>
+    <div class="tiles" id="payTiles"></div>
+    <section>
+      <div class="sechead"><h2>Salaries <span class="count" id="payCount"></span></h2><button class="primary" id="payAdd">Add a salary</button></div>
+      <div class="scroll"><table><thead><tr><th>Paycheck</th><th class="num">Salary</th><th>Paid</th><th class="num">Take-home / check</th><th class="num">Take-home / year</th><th class="num">Taxes / year</th><th></th></tr></thead><tbody id="payList"></tbody></table></div>
+      <p class="muted" id="payEmpty">No salaries yet. Use “Add a salary” to start.</p>
+    </section>
+    <section id="pyFormSec" hidden>
+      <div class="sechead"><h2 id="pyFormTitle">Add a salary</h2></div>
+      <form id="pyForm">
+        <div class="grid">
+          <label>Whose<select id="pyWho"></select></label>
+          <label>Name<input id="pyLabel" maxlength="60" placeholder="optional, e.g. Day job"></label>
+          <label>Yearly salary ($)<input id="pySalary" type="number" step="0.01" min="0" required></label>
+          <label>Paid<select id="pyFreq"></select></label>
+          <label>Next payday<input id="pyNext" type="date" required></label>
+          <label>Filing status<select id="pyStatus"></select></label>
+          <label>State you work in<select id="pyState" required></select></label>
+          <label>401(k) / retirement (% of pay)<input id="pyK401" type="number" step="0.1" min="0" max="100" placeholder="optional"></label>
+          <label>Health, dental, vision ($ per paycheck)<input id="pyHealth" type="number" step="0.01" min="0" placeholder="optional"></label>
+          <label>Children under 17<input id="pyKids" type="number" step="1" min="0" placeholder="0"></label>
+          <label>Other dependents<input id="pyOther" type="number" step="1" min="0" placeholder="0"></label>
+          <label>Local / city tax (%)<input id="pyLocal" type="number" step="0.01" min="0" max="10" placeholder="optional"></label>
+        </div>
+        <label class="check" style="margin-top:12px"><span><input type="checkbox" id="pyShow" checked> Add the take-home pay to Recurring expenses as income</span></label>
+        <p class="hint" id="pyHint"></p>
+        <div id="pyResult" hidden>
+          <div class="tiles" id="pyTiles" style="margin-top:12px"></div>
+          <div class="scroll"><table><thead><tr><th></th><th class="num">Per paycheck</th><th class="num">Per month</th><th class="num">Per year</th></tr></thead><tbody id="pyTable"></tbody></table></div>
+          <p class="hint" id="pyNote"></p>
+        </div>
+        <div class="btns" style="margin-top:12px"><button class="primary" type="submit" id="pySave">Add</button><button type="button" id="pyCancel">Cancel</button><button type="button" class="link" id="pyDel" hidden>Delete</button></div>
+      </form>
+    </section>
+  </main>
+
   <main class="page" data-page="recurring" hidden>
     <div class="pagehead"><h1>Recurring expenses</h1></div>
     <p class="lede" id="recLede"></p>
@@ -119,7 +160,7 @@
         <label id="catCustomWrap" hidden>Your own category<input id="fCatCustom" placeholder="e.g. Boat"></label>
         <label>Whose<select id="fWho"></select></label>
         <label>How often<select id="fFreq">
-          <option value="once">One time</option><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option>
+          <option value="once">One time</option><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option><option value="semimonthly">Twice a month</option>
           <option value="monthly" selected>Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label>
         <label><span id="dateLbl">Start / first date</span><input id="fDate" type="date" required></label>
         <label id="endWrap">End date (optional)<input id="fEnd" type="date"></label>
