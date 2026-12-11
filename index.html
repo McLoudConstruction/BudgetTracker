@@ -39,7 +39,16 @@ tr.detail td{background:var(--bg);white-space:normal;font-size:13px}tr.detail ul
 #authView{max-width:380px;margin:60px auto;padding:0 16px}#authView form{grid-template-columns:1fr}
 #authView .card{display:grid;gap:12px}.err{color:var(--exp);font-size:14px;min-height:1em}
 .whoami{font-size:13px;color:var(--mute)}
+main[hidden]{display:none}
+.tabs{max-width:1150px;margin:0 auto 14px;display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tabs button{border:none;border-bottom:2px solid transparent;border-radius:0;background:none;padding:8px 14px;color:var(--mute);font-weight:600}
+.tabs button.on{color:var(--acc);border-bottom-color:var(--acc)}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}.seg button{border:none;border-radius:0}.seg button.on{background:var(--acc);color:#fff}
+.cmp td.best{font-weight:600}.tag{font-size:12px;padding:1px 7px;border-radius:99px;background:color-mix(in srgb,var(--inc) 15%,transparent);color:var(--inc);margin-left:6px}
+ol.order{margin:0;padding-left:20px;display:grid;gap:4px}#dchart svg{width:100%;height:auto;display:block;color:var(--ink)}
+details.how summary{cursor:pointer;color:var(--acc)}details.how{font-size:14px}details.how p{margin:8px 0}
 </style>
+<script src="debt.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
@@ -74,8 +83,9 @@ tr.detail td{background:var(--bg);white-space:normal;font-size:13px}tr.detail ul
     <button class="link" id="outBtn">Sign out</button>
   </div>
 </header>
-<div style="padding:0 24px"><div id="fileBar" class="filebar">Loading…</div></div>
-<main>
+<div style="padding:0 24px"><div id="fileBar" class="filebar">Loading…</div>
+<nav class="tabs"><button id="tabBudget" class="on" onclick="showTab('budget')">Budget</button><button id="tabDebt" onclick="showTab('debt')">Debt paydown</button></nav></div>
+<main id="budgetTab">
   <section class="stats">
     <div class="card stat"><div class="lbl">Monthly income (recurring avg)</div><div class="val inc" id="sInc">$0</div></div>
     <div class="card stat"><div class="lbl">Monthly expenses (recurring avg)</div><div class="val exp" id="sExp">$0</div></div>
@@ -121,7 +131,49 @@ tr.detail td{background:var(--bg);white-space:normal;font-size:13px}tr.detail ul
     <h2>Coming up (next 30 days)</h2>
     <div class="scroll"><table><thead><tr><th>Date</th><th>Name</th><th>Category</th><th class="num">Amount</th></tr></thead><tbody id="upcoming"></tbody></table></div>
   </section>
-  <p class="muted">Your budget is saved privately to your account online after every change, so you can open it from any computer or phone. Use “Export backup” now and then to keep your own copy.</p>
+  <p class="muted" data-foot>Your budget is saved privately to your account online after every change, so you can open it from any computer or phone. Use “Export backup” now and then to keep your own copy.</p>
+</main>
+<main id="debtTab" hidden>
+  <section class="stats" id="dstats"></section>
+  <section class="card">
+    <h2 id="dFormTitle">Add a debt</h2>
+    <form id="dForm">
+      <label>Name<input id="dName" required placeholder="e.g. Visa card"></label>
+      <label>Current balance ($)<input id="dBal" type="number" step="0.01" min="0.01" required></label>
+      <label>Interest rate (APR %)<input id="dApr" type="number" step="0.01" min="0" max="100" required placeholder="e.g. 22.9"></label>
+      <label>Minimum monthly payment ($)<input id="dMin" type="number" step="0.01" min="0" required></label>
+      <div style="display:flex;gap:8px"><button class="primary" type="submit" id="dSave">Add</button><button type="button" id="dCancel" hidden>Cancel</button></div>
+    </form>
+    <p class="warn" id="dFormWarn" hidden style="margin-top:10px"></p>
+  </section>
+  <section class="card">
+    <h2>Your debts</h2>
+    <div class="scroll"><table><thead><tr><th>Name</th><th class="num">Balance</th><th class="num">APR</th><th class="num">Minimum</th><th class="num">Interest this month</th><th></th></tr></thead><tbody id="dList"></tbody></table></div>
+    <p class="muted" id="dEmpty">No debts yet. Add each credit card, loan or bill you are paying down (most people leave out the mortgage).</p>
+  </section>
+  <section class="card" id="dPlanCard">
+    <div class="toolbar"><h2 style="margin:0;flex:1">Payoff plan</h2>
+      <label style="display:flex;align-items:center;gap:6px">Extra per month $<input id="dExtra" type="number" step="0.01" min="0" style="width:110px"></label>
+      <span class="seg"><button id="mSnow" onclick="setMethod('snowball')">Snowball</button><button id="mAval" onclick="setMethod('avalanche')">Avalanche</button></span></div>
+    <p class="muted" id="dExtraHint" style="margin-top:0"></p>
+    <p class="warn" id="dWarn" hidden></p>
+    <div class="scroll"><table class="cmp"><thead><tr><th>Method</th><th>Debt-free</th><th class="num">Months</th><th class="num">Total interest</th><th class="num">Total paid</th><th class="num">Interest saved vs minimums</th></tr></thead><tbody id="dCmp"></tbody></table></div>
+    <h2 style="margin-top:18px">Payoff order <span class="muted" id="dOrderLbl" style="font-weight:400"></span></h2>
+    <ol class="order" id="dOrder"></ol>
+    <div id="dchart" style="margin-top:16px"></div>
+  </section>
+  <section class="card" id="dSchedCard">
+    <h2>Month by month <span class="muted" id="dSchedLbl" style="font-weight:400"></span></h2>
+    <div class="scroll"><table><thead><tr><th>Month <span class="muted" style="text-transform:none;font-weight:400">(click for each debt)</span></th><th>Focus debt</th><th class="num">Paid</th><th class="num">Interest</th><th class="num">Principal</th><th class="num">Debt left</th><th>Paid off</th></tr></thead><tbody id="dSched"></tbody></table></div>
+  </section>
+  <section class="card">
+    <details class="how"><summary>How the math works</summary>
+      <p><b>Snowball</b> (smallest balance first): pay the minimum on every debt and put every extra dollar on the debt with the smallest balance. When it is paid off, its whole payment rolls onto the next smallest, so the payment aimed at each new debt keeps getting bigger. <b>Avalanche</b> works the same way but goes after the highest interest rate first, which usually costs less interest. Snowball gives quicker wins, which helps many people stick with it.</p>
+      <p>Each month, interest on each debt is <i>balance × APR ÷ 12</i> (rounded to the cent) and is added before payments. Your total monthly debt payment stays the same until everything is paid: all of today's minimums plus your extra amount. If a debt gets paid off partway through a month, the leftover goes to the next debt that same month. "Minimums only" pays just each debt's minimum with nothing rolled over, for comparison.</p>
+      <p class="muted">This is an estimate. Real lenders may use daily interest, change your minimum as the balance drops, or add fees, so actual dates can be off by a month or so.</p>
+    </details>
+  </section>
+  <p class="muted">Your debts are saved privately to your account along with your budget.</p>
 </main>
 </div>
 <script>
@@ -132,7 +184,7 @@ const PERMONTH={once:0,weekly:52/12,biweekly:26/12,monthly:1,quarterly:1/3,yearl
 let state=load(), editing=null;
 const SB_URL='https://eypznikqznggqsydfckn.supabase.co',SB_KEY='sb_publishable_taExmCOvcNMBZlcBMuRDDQ_GzV7BYq1';
 const sb=supabase.createClient(SB_URL,SB_KEY);
-function load(){return{items:[],startBal:0}}
+function load(){return{items:[],startBal:0,debts:[],debtExtra:0,debtMethod:'snowball'}}
 function save(){render();writeCloud()}
 const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const pd=s=>{const[y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
@@ -192,6 +244,7 @@ function render(){
     <div><span>Average monthly net</span><strong class="${last.bal-(+state.startBal||0)>=0?'inc':'exp'}">${money((last.bal-(+state.startBal||0))/H)}</strong></div>`;
   $('pwarn').hidden=!neg;if(neg)$('pwarn').textContent=`Heads up: your balance drops below zero in ${ml(neg.a)}.`;
   $('pchart').innerHTML=chart(P);
+  renderDebts(inc-exp);
 }
 // Bars for monthly income and expenses, line for running balance
 function chart(P){
@@ -230,7 +283,72 @@ $('exportBtn').onclick=()=>download(`budget-backup-${fd(new Date())}.json`,JSON.
 $('csvBtn').onclick=()=>{const q=v=>`"${String(v??'').replace(/"/g,'""')}"`;
   download(`budget-items-${fd(new Date())}.csv`,['Type,Name,Amount,Category,Frequency,Start,End,Note',...state.items.map(i=>[i.type,i.name,i.amount,i.category,FREQ[i.freq],i.date,i.end,i.note].map(q).join(','))].join('\n'),'text/csv')};
 $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items))throw 0;
-  if(confirm(`Replace your current ${state.items.length} items with ${d.items.length} items from this backup?`)){state=d;save()}}catch(_){alert('That file is not a budget backup.')}e.target.value=''};
+  if(confirm(`Replace your current ${state.items.length} items with ${d.items.length} items from this backup?`+(Array.isArray(d.debts)?` This also replaces your debts with the ${d.debts.length} in the backup.`:' Your debts stay as they are.'))){state={...load(),...d,...(Array.isArray(d.debts)?{}:{debts:state.debts,debtExtra:state.debtExtra,debtMethod:state.debtMethod})};save()}}catch(_){alert('That file is not a budget backup.')}e.target.value=''};
+// ---- Debt paydown tab (math lives in debt.js) ----
+let editingDebt=null;
+window.showTab=t=>{$('budgetTab').hidden=t!=='budget';$('debtTab').hidden=t!=='debt';$('tabBudget').className=t==='budget'?'on':'';$('tabDebt').className=t==='debt'?'on':'';
+  history.replaceState(null,'',t==='debt'?'#debts':location.pathname)};
+window.setMethod=m=>{state.debtMethod=m;save()};
+const monthAt=k=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth()+k,1)};
+const mName=k=>monthAt(k).toLocaleDateString(undefined,{month:'short',year:'numeric'});
+function renderDebts(net){
+  const debts=state.debts||[],method=state.debtMethod==='avalanche'?'avalanche':'snowball',extra=+state.debtExtra||0;
+  $('mSnow').className=method==='snowball'?'on':'';$('mAval').className=method==='avalanche'?'on':'';
+  if(document.activeElement!==$('dExtra'))$('dExtra').value=extra||'';
+  const nameOf=id=>esc((debts.find(d=>d.id===id)||{}).name);
+  $('dList').innerHTML=debts.slice().sort((a,b)=>a.balance-b.balance).map(d=>{const i=d.balance*d.apr/1200,low=+d.min<=i&&d.balance>0;
+    return `<tr><td>${esc(d.name)}${low?' <span class="exp" title="This minimum does not cover the monthly interest">⚠ minimum below interest</span>':''}</td><td class="num">${money(+d.balance)}</td><td class="num">${(+d.apr).toFixed(2)}%</td><td class="num">${money(+d.min)}</td><td class="num">${money(i)}</td>
+    <td><button class="link" onclick="editDebt('${d.id}')">Edit</button><button class="link" onclick="delDebt('${d.id}')">Delete</button></td></tr>`}).join('')
+    +(debts.length>1?`<tr><th>Total</th><th class="num">${money(debts.reduce((s,d)=>s+ +d.balance,0))}</th><th></th><th class="num">${money(debts.reduce((s,d)=>s+ +d.min,0))}</th><th class="num">${money(debts.reduce((s,d)=>s+d.balance*d.apr/1200,0))}</th><th></th></tr>`:'');
+  $('dEmpty').hidden=debts.length>0;$('dPlanCard').hidden=$('dSchedCard').hidden=!debts.length;
+  const total=debts.reduce((s,d)=>s+ +d.balance,0),mins=debts.reduce((s,d)=>s+ +d.min,0);
+  $('dExtraHint').innerHTML=`Your monthly debt payment will be ${money(mins+extra)} (${money(mins)} in minimums${extra?` + ${money(extra)} extra`:''}). `+(net>0?`Your budget's recurring monthly net is ${money(net)}, which is roughly what you could put toward debt.`:'');
+  if(!debts.length){$('dstats').innerHTML=stat('Total debt',money(0),'');return}
+  const P={snowball:DebtPlan.plan(debts,extra,'snowball'),avalanche:DebtPlan.plan(debts,extra,'avalanche'),minimum:DebtPlan.plan(debts,0,'minimum')},cur=P[method];
+  const free=p=>p.finished?mName(p.monthsToPayoff):'Never at these payments';
+  $('dstats').innerHTML=stat('Total debt',money(total),'exp')+stat('Monthly payment',money(cur.budget),'')+stat(`Debt-free (${method})`,cur.finished?mName(cur.monthsToPayoff):'Never','inc')+stat(`Total interest (${method})`,cur.finished?money(cur.totalInterest):'—','exp');
+  $('dWarn').hidden=cur.finished;if(!cur.finished)$('dWarn').textContent='At these payments the debt is not shrinking (the payments do not cover the interest). Raise the extra amount or a minimum payment.';
+  const best=['snowball','avalanche'].filter(k=>P[k].finished).sort((a,b)=>P[a].totalInterest-P[b].totalInterest)[0];
+  $('dCmp').innerHTML=[['snowball','Snowball (smallest balance first)'],['avalanche','Avalanche (highest rate first)'],['minimum','Minimums only']].map(([k,l])=>{const p=P[k];
+    return `<tr${k===method?' style="background:var(--bg)"':''}><td>${l}${k===best&&P.snowball.finished&&P.avalanche.finished&&P.snowball.totalInterest!==P.avalanche.totalInterest?'<span class="tag">least interest</span>':''}</td><td>${free(p)}</td><td class="num">${p.finished?p.monthsToPayoff:'—'}</td><td class="num">${p.finished?money(p.totalInterest):'—'}</td><td class="num">${p.finished?money(p.totalPaid):'—'}</td><td class="num inc">${k!=='minimum'&&p.finished&&P.minimum.finished?money(P.minimum.totalInterest-p.totalInterest):'—'}</td></tr>`}).join('');
+  if(P.snowball.finished&&P.avalanche.finished){const dI=P.snowball.totalInterest-P.avalanche.totalInterest;
+    $('dCmp').innerHTML+=`<tr><td colspan="6" class="muted" style="white-space:normal">${Math.abs(dI)<0.005?'Both methods cost the same here.':dI>0?`Avalanche saves ${money(dI)} in interest${P.snowball.monthsToPayoff!==P.avalanche.monthsToPayoff?` and finishes ${mName(P.avalanche.monthsToPayoff)} instead of ${mName(P.snowball.monthsToPayoff)}`:''}. Snowball clears your first debt sooner, which many people find easier to stick with.`:`Snowball saves ${money(-dI)} in interest here.`}</td></tr>`}
+  $('dOrderLbl').textContent=`(${method})`;
+  $('dOrder').innerHTML=cur.order.map(id=>{const d=debts.find(x=>x.id===id);return `<li><b>${esc(d.name)}</b> ${money(+d.balance)} at ${(+d.apr).toFixed(2)}% <span class="muted">· ${cur.paidOff[id]?'paid off '+mName(cur.paidOff[id])+' (month '+cur.paidOff[id]+')':'not paid off'}</span></li>`}).join('');
+  $('dchart').innerHTML=debtChart(P,method);
+  $('dSchedLbl').textContent=`(${method}${cur.finished?'':', first 120 months'})`;
+  $('dSched').innerHTML=cur.months.slice(0,cur.finished?undefined:120).map(r=>`<tr class="mrow" onclick="this.classList.toggle('open');this.nextElementSibling.hidden=!this.nextElementSibling.hidden"><td>${mName(r.m)}</td><td>${r.target?nameOf(r.target):'—'}</td><td class="num">${money(r.paid)}</td><td class="num exp">${money(r.interest)}</td><td class="num">${money(r.paid-r.interest)}</td><td class="num">${money(r.balance)}</td><td class="inc">${r.done.map(nameOf).join(', ')}</td></tr>
+    <tr class="detail" hidden><td colspan="7"><ul>${Object.entries(r.rows).map(([id,x])=>`<li>${nameOf(id)}: paid ${money(x.payment)}, interest ${money(x.interest)}, left ${money(x.balance)}</li>`).join('')}</ul></td></tr>`).join('')
+    +(cur.finished?`<tr><th>Total</th><th></th><th class="num">${money(cur.totalPaid)}</th><th class="num">${money(cur.totalInterest)}</th><th class="num">${money(cur.totalPaid-cur.totalInterest)}</th><th></th><th></th></tr>`:'');
+}
+const stat=(l,v,c)=>`<div class="card stat"><div class="lbl">${l}</div><div class="val ${c}">${v}</div></div>`;
+// Lines of total debt left over time for each method
+function debtChart(P,method){
+  const W=900,Hh=260,L=70,R=12,T=12,B=46,iw=W-L-R,ih=Hh-T-B,cs=getComputedStyle(document.documentElement);
+  const ca=cs.getPropertyValue('--acc').trim(),cm=cs.getPropertyValue('--mute').trim(),cv='#d97706';
+  const N=Math.max(P.snowball.months.length,P.avalanche.months.length,1),n=Math.min(Math.max(N,6),240);
+  const start=P.snowball.months.length?P.snowball.months[0].balance+P.snowball.months[0].paid-P.snowball.months[0].interest:0;
+  const pts=p=>[start,...p.months.slice(0,n).map(r=>r.balance)];
+  const mx=Math.max(start,...pts(P.minimum).slice(0,n+1))||1,x=k=>L+k/n*iw,y=v=>T+ih-v/mx*ih;
+  const short=v=>'$'+(v>=1e3?(v/1e3).toFixed(v>=1e4?0:1)+'k':Math.round(v));
+  let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Debt left over time">`;
+  for(let g=0;g<=4;g++){const v=mx*g/4;s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${short(v)}</text>`}
+  const every=Math.ceil(n/12);for(let k=0;k<=n;k+=every)s+=`<text x="${x(k)}" y="${Hh-B+16}" text-anchor="${k+every>n&&k>0?'end':'middle'}" font-size="11" fill="currentColor" fill-opacity=".6">${monthAt(k).toLocaleDateString(undefined,{month:'short'})} '${String(monthAt(k).getFullYear()).slice(2)}</text>`;
+  const line=(p,c,w,dash)=>`<polyline points="${pts(p).map((v,k)=>x(k)+','+y(v)).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linejoin="round"${dash?' stroke-dasharray="5 4"':''}/>`;
+  s+=line(P.minimum,cm,2,1)+line(method==='snowball'?P.avalanche:P.snowball,method==='snowball'?cv:ca,2)+line(P[method],method==='snowball'?ca:cv,3.5);
+  const ly=Hh-10;s+=`<g font-size="12" fill="currentColor"><line x1="${L}" x2="${L+18}" y1="${ly-4}" y2="${ly-4}" stroke="${ca}" stroke-width="3"/><text x="${L+23}" y="${ly}">Snowball</text><line x1="${L+95}" x2="${L+113}" y1="${ly-4}" y2="${ly-4}" stroke="${cv}" stroke-width="3"/><text x="${L+118}" y="${ly}">Avalanche</text><line x1="${L+200}" x2="${L+218}" y1="${ly-4}" y2="${ly-4}" stroke="${cm}" stroke-width="2" stroke-dasharray="5 4"/><text x="${L+223}" y="${ly}">Minimums only</text></g>`;
+  return s+'</svg>'}
+function resetDebtForm(){editingDebt=null;$('dForm').reset();$('dSave').textContent='Add';$('dFormTitle').textContent='Add a debt';$('dCancel').hidden=true;$('dFormWarn').hidden=true}
+window.editDebt=id=>{const d=state.debts.find(x=>x.id===id);editingDebt=id;$('dName').value=d.name;$('dBal').value=d.balance;$('dApr').value=d.apr;$('dMin').value=d.min;
+  $('dSave').textContent='Save changes';$('dFormTitle').textContent='Edit debt';$('dCancel').hidden=false;$('dForm').scrollIntoView({behavior:'smooth'})};
+window.delDebt=id=>{const d=state.debts.find(x=>x.id===id);if(confirm(`Delete "${d.name}"?`)){state.debts=state.debts.filter(x=>x.id!==id);if(editingDebt===id)resetDebtForm();save()}};
+$('dForm').onsubmit=e=>{e.preventDefault();const r=v=>Math.round(parseFloat(v)*100)/100;
+  const d={id:editingDebt||'d'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),name:$('dName').value.trim(),balance:r($('dBal').value),apr:r($('dApr').value),min:r($('dMin').value)};
+  if(editingDebt)state.debts=state.debts.map(x=>x.id===editingDebt?d:x);else state.debts.push(d);
+  resetDebtForm();save()};
+$('dCancel').onclick=resetDebtForm;
+$('dExtra').onchange=e=>{state.debtExtra=Math.max(0,parseFloat(e.target.value)||0);save()};
+if(location.hash==='#debts')showTab('debt');
 // ---- Saving to your private online account (Supabase; only you can read or change your row) ----
 let user=null,saveTimer=null,saving=Promise.resolve(),dirty=false;
 function setStatus(html,warn){$('fileBar').innerHTML=html;$('fileBar').className='filebar'+(warn?' warn':'')}
@@ -244,7 +362,7 @@ window.addEventListener('beforeunload',e=>{if(dirty){flush();e.preventDefault();
 async function loadCloud(){setStatus('Loading your budget…');
   const{data,error}=await sb.from('budgets').select('data').eq('user_id',user.id).maybeSingle();
   if(error){setStatus(`Could not load your budget (${esc(error.message)}). <button class="primary" onclick="location.reload()">Reload</button>`,true);return false}
-  state={startBal:0,items:[],...(data?data.data:{})};if(!Array.isArray(state.items))state.items=[];
+  state={...load(),...(data?data.data:{})};if(!Array.isArray(state.items))state.items=[];if(!Array.isArray(state.debts))state.debts=[];
   resetForm();render();
   setStatus(state.items.length?'Your budget is loaded and saves automatically to your account.':
     'Welcome! Add your first item below, or bring in your old budget with <b>Import my-budget.json / backup</b> at the top.',!state.items.length);
