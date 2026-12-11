@@ -129,3 +129,5 @@ body,table,input,select,button{font-variant-numeric:tabular-nums}
 .linkbox{margin-top:10px;padding:12px 14px;border:1px solid var(--mint);background:var(--tint);border-radius:8px;max-width:720px}
 #authView .link{margin-top:10px}
 .dnt{display:inline-block;font:700 11px var(--sans);letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:99px;background:#fdecec;color:var(--exp);border:1px solid #f3b4b4;margin-left:6px;vertical-align:1px}
+.pill.xpill{border-color:#e0a526;color:#a8740a;background:#fdf6e3}
+.sub2.xtra{color:#a8740a}
