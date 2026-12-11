@@ -310,14 +310,25 @@ function renderDebts(){
     return `<tr class="${k===method?'sel':''}"><td>${s.label}${k===best&&fin.length>1?'<span class="tag">least interest</span>':''}<div class="sub2">${s.blurb}</div></td><td>${k==='minimum'?'—':nameOf(p.order[0])}</td><td>${p.finished?mName(p.monthsToPayoff):'Never'}</td><td class="num">${p.finished?p.monthsToPayoff:'—'}</td><td class="num">${p.finished?money(p.totalInterest):'—'}</td>
       <td class="num inc">${k!=='minimum'&&p.finished&&P.minimum.finished?money(P.minimum.totalInterest-p.totalInterest):'—'}</td><td>${k==='minimum'||k===method?'':`<button class="link" onclick="useMethod('${k}')">Use</button>`}</td></tr>`}).join('');
   $('dOrderLbl').textContent=`(${S[method].label.toLowerCase()})`;
-  $('dOrder').innerHTML=cur.order.map((id,i)=>{const d=debts.find(x=>x.id===id);return `<li><b>${esc(d.name)}</b> ${money(d.balance)} at ${d.apr.toFixed(2)}%<div class="sub2">${cur.paidOff[id]?'paid off '+mName(cur.paidOff[id])+' (month '+cur.paidOff[id]+')':'not paid off'}
+  $('dOrder').innerHTML=cur.order.map((id,i)=>{const d=debts.find(x=>x.id===id);return `<li><b>${esc(d.name)}</b> ${money(d.balance)} at ${d.apr.toFixed(2)}%<div class="sub2">${i===0?'<span class="tag">focus now</span> ':''}${cur.paidOff[id]?'paid off '+mName(cur.paidOff[id])+' (month '+cur.paidOff[id]+')':'not paid off'}
     ${method==='custom'?`<button class="link mv" ${i?'':'disabled'} onclick="moveDebt('${id}',-1)" aria-label="Move up">↑</button><button class="link mv" ${i<cur.order.length-1?'':'disabled'} onclick="moveDebt('${id}',1)" aria-label="Move down">↓</button>`:''}</div></li>`}).join('')
     +(method==='custom'?'':'<p class="hint">Pick “My order” to set your own order.</p>');
   $('dchart').innerHTML=debtChart(P,method);
+  $('dLegend').innerHTML=debtLegend(P,method);
+  const fin2=Object.keys(S).filter(k=>P[k].finished),same=fin2.length>1&&fin2.every(k=>P[k].monthsToPayoff===P[fin2[0]].monthsToPayoff&&Math.abs(P[k].totalInterest-P[fin2[0]].totalInterest)<1);
+  $('dSame').hidden=!same;if(same)$('dSame').textContent=extra?'With these debts every strategy happens to pick the same order, so the lines sit on top of each other.':'The lines sit almost on top of each other because there is no extra money to focus. Add an extra amount above to see them split apart.';
   $('dSchedLbl').textContent=`${S[method].label}${cur.finished?'':' · first 120 months'}`;
-  $('dSched').innerHTML=cur.months.slice(0,cur.finished?undefined:120).map(r=>`<tr class="mrow" onclick="this.classList.toggle('open');this.nextElementSibling.hidden=!this.nextElementSibling.hidden"><td>${mName(r.m)}</td><td>${r.target?nameOf(r.target):'—'}</td><td class="num">${money(r.paid)}</td><td class="num exp">${money(r.interest)}</td><td class="num">${money(r.paid-r.interest)}</td><td class="num">${money(r.balance)}</td><td class="inc">${r.done.map(nameOf).join(', ')}</td></tr>
-    <tr class="detail" hidden><td colspan="7"><ul>${Object.entries(r.rows).map(([id,x])=>`<li>${nameOf(id)}: paid ${money(x.payment)}, interest ${money(x.interest)}, left ${money(x.balance)}</li>`).join('')}</ul></td></tr>`).join('')
-    +(cur.finished?`<tr class="total"><th>Total</th><th></th><th class="num">${money(cur.totalPaid)}</th><th class="num">${money(cur.totalInterest)}</th><th class="num">${money(cur.totalPaid-cur.totalInterest)}</th><th></th><th></th></tr>`:'');
+  // one column per debt, in payoff order; the cell(s) getting extra money are highlighted
+  const cols=cur.order;
+  $('dSchedHead').innerHTML=`<tr><th>Month</th>${cols.map((id,i)=>`<th class="num"><span class="sub2">#${i+1}</span> ${nameOf(id)}</th>`).join('')}<th class="num">Total paid</th><th class="num">Interest</th><th class="num">Debt left</th></tr>`;
+  $('dSched').innerHTML=cur.months.slice(0,cur.finished?undefined:120).map(r=>`<tr><td>${mName(r.m)}</td>${cols.map(id=>{const x=r.rows[id];if(!x)return '<td class="num sub2">—</td>';
+      const hot=method!=='minimum'&&x.extra>0.004;return `<td class="num${hot?' tgt':''}" title="${nameOf(id)}: interest ${money(x.interest)}, left ${money(x.balance)}">${money(x.payment)}${hot?`<div class="sub2">+${money(x.extra)} extra</div>`:''}${r.done.includes(id)?'<div class="paid">✓ paid off</div>':''}</td>`}).join('')}
+    <td class="num">${money(r.paid)}</td><td class="num exp">${money(r.interest)}</td><td class="num">${money(r.balance)}</td></tr>`).join('')
+    +(cur.finished?`<tr class="total"><th>Total</th>${cols.map(()=>'<th></th>').join('')}<th class="num">${money(cur.totalPaid)}</th><th class="num">${money(cur.totalInterest)}</th><th></th></tr>`:'');
+  // focus line + zero-extra warning
+  const m1=cur.months[0],hot=m1?cur.order.filter(id=>m1.rows[id]&&m1.rows[id].extra>0.004):[];
+  $('dZero').hidden=extra>0;if(!extra)$('dZero').innerHTML=`Your extra is <b>$0</b>, so each debt only gets its minimum and the plans look almost the same. They only start to differ when the first debt is paid off and its payment rolls over. Put an amount in <b>Extra per month</b> to see the focus.`;
+  $('dFocus').hidden=!hot.length;if(hot.length)$('dFocus').innerHTML=`This month: <b>${money(hot.reduce((s,id)=>s+m1.rows[id].extra,0))}</b> extra goes to <b>${hot.map(nameOf).join('</b>, then <b>')}</b> (${S[method].label.toLowerCase()}). Everything else gets its minimum.`;
   renderConsol(debts,P,method);
 }
 window.moveDebt=(id,dir)=>{const {debts,P}=plans();const o=P.custom.order.slice(),i=o.indexOf(id),j=i+dir;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];
@@ -339,23 +350,32 @@ function renderConsol(debts,P,method){
 }
 window.toggleConsol=el=>{const s=new Set(state.consol.ids);el.checked?s.add(el.value):s.delete(el.value);state.consol.ids=[...s];save()};
 [['xFee','fee'],['xIntro','introApr'],['xMonths','introMonths'],['xApr','apr']].forEach(([f,k])=>$(f).onchange=e=>{state.consol[k]=Math.max(0,parseFloat(e.target.value)||0);save()});
-// Lines of total debt left over time for each strategy
+// Lines of total debt left over time for every strategy. The chosen plan is drawn first, thick, and the
+// others on top of it with their own dash pattern, so lines that overlap (same result) still show.
+let dHidden=new Set();
+const DCOLS={snowball:'#0e8f5e',avalanche:'#c53030',cashflow:'#2563eb',utilization:'#7c3aed',custom:'#d97706',minimum:'#8b949c'};
+const DDASH={snowball:'',avalanche:'10 5',cashflow:'3 4',utilization:'14 4 3 4',custom:'6 3',minimum:'5 4'};
+window.toggleLine=k=>{dHidden.has(k)?dHidden.delete(k):dHidden.add(k);renderDebts()};
 function debtChart(P,method){
-  const W=900,Hh=280,L=60,R=12,T=12,B=60,iw=W-L-R,ih=Hh-T-B,cs=getComputedStyle(document.documentElement),ca=cs.getPropertyValue('--acc').trim();
-  const keys=Object.keys(DebtPlan.STRATEGIES),cols={snowball:'#0e8f5e',avalanche:'#c53030',cashflow:'#2563eb',utilization:'#7c3aed',custom:'#d97706'};
-  const N=Math.max(...keys.map(k=>P[k].months.length),1),n=Math.min(Math.max(N,6),240);
+  const W=900,Hh=270,L=60,R=12,T=12,B=30,iw=W-L-R,ih=Hh-T-B;
+  const keys=[...Object.keys(DebtPlan.STRATEGIES),'minimum'],show=keys.filter(k=>!dHidden.has(k)||k===method);
+  const n=Math.min(Math.max(6,...show.map(k=>P[k].months.length)),360);
   const f=P[method].months[0],start=f?f.balance+f.paid-f.interest:0;
   const pts=p=>[start,...p.months.slice(0,n).map(r=>r.balance)];
-  const mx=Math.max(start,...pts(P.minimum))||1,x=k=>L+k/n*iw,y=v=>T+ih-v/mx*ih;
+  const mx=Math.max(start,...show.map(k=>Math.max(...pts(P[k]))))||1,x=k=>L+k/n*iw,y=v=>T+ih-v/mx*ih;
   const short=v=>'$'+(v>=1e3?(v/1e3).toFixed(v>=1e4?0:1)+'k':Math.round(v));
-  let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Debt left over time" style="stroke:none">`;
+  let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Debt left over time for each strategy" style="stroke:none">`;
   for(let g=0;g<=4;g++){const v=mx*g/4;s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${short(v)}</text>`}
   const every=Math.ceil(n/8);for(let k=0;k<=n;k+=every)s+=`<text x="${x(k)}" y="${Hh-B+16}" text-anchor="${k+every>n&&k>0?'end':'middle'}" font-size="11" fill="currentColor" fill-opacity=".6">${monthAt(k).toLocaleDateString(undefined,{month:'short'})} '${String(monthAt(k).getFullYear()).slice(2)}</text>`;
-  const line=(p,c,w,dash,op)=>`<polyline points="${pts(p).map((v,k)=>x(k)+','+y(v)).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${op||1}" stroke-linejoin="round"${dash?' stroke-dasharray="5 4"':''}/>`;
-  s+=line(P.minimum,'#8b949c',2,1);keys.filter(k=>k!==method).forEach(k=>s+=line(P[k],cols[k],1.8,0,.55));s+=line(P[method],cols[method],4);
-  let lx=L,ly=Hh-28;[...keys,'minimum'].forEach((k,i)=>{const lbl=k==='minimum'?'Minimums only':DebtPlan.STRATEGIES[k].label;if(lx+30+lbl.length*7>W){lx=L;ly+=18}
-    s+=`<line x1="${lx}" x2="${lx+18}" y1="${ly-4}" y2="${ly-4}" stroke="${k==='minimum'?'#8b949c':cols[k]}" stroke-width="${k===method?4:2}"${k==='minimum'?' stroke-dasharray="5 4"':''}/><text x="${lx+23}" y="${ly}" font-size="12" fill="currentColor" ${k===method?'font-weight="700"':''}>${lbl}</text>`;lx+=40+lbl.length*7});
+  const line=(k,w,dash,op)=>`<polyline points="${pts(P[k]).map((v,i)=>x(i)+','+y(v)).join(' ')}" fill="none" stroke="${DCOLS[k]}" stroke-width="${w}" stroke-opacity="${op}" stroke-linejoin="round"${dash?` stroke-dasharray="${dash}"`:''}><title>${k==='minimum'?'Minimums only':DebtPlan.STRATEGIES[k].label}</title></polyline>`;
+  s+=line(method,5,'',.9);
+  show.filter(k=>k!==method).forEach(k=>s+=line(k,2.2,DDASH[k]||'4 3',1));
+  // payoff points
+  show.forEach(k=>{const p=P[k];if(p.finished&&p.monthsToPayoff<=n)s+=`<circle cx="${x(p.monthsToPayoff)}" cy="${y(0)}" r="${k===method?5:3.5}" fill="${DCOLS[k]}"><title>${k==='minimum'?'Minimums only':DebtPlan.STRATEGIES[k].label}: debt-free ${mName(p.monthsToPayoff)}</title></circle>`});
   return s+'</svg>'}
+function debtLegend(P,method){
+  return [...Object.keys(DebtPlan.STRATEGIES),'minimum'].map(k=>{const p=P[k],lbl=k==='minimum'?'Minimums only':DebtPlan.STRATEGIES[k].label,off=dHidden.has(k)&&k!==method;
+    return `<button type="button" class="lg${k===method?' sel':''}${off?' off':''}" onclick="toggleLine('${k}')" title="${k===method?'Your plan (always shown)':off?'Show this line':'Hide this line'}"><svg width="26" height="10"><line x1="1" x2="25" y1="5" y2="5" stroke="${DCOLS[k]}" stroke-width="${k===method?4:2.5}"${k!==method&&DDASH[k]?` stroke-dasharray="${DDASH[k]}"`:''}/></svg><b>${lbl}</b><span>${p.finished?mName(p.monthsToPayoff)+' · '+money0(p.totalInterest)+' interest':'never paid off'}</span></button>`}).join('')}
 function resetDebtForm(){editingDebt=null;$('dForm').reset();$('dSave').textContent='Add debt';$('dFormTitle').textContent='Add another debt (not a credit card, home or vehicle)';$('dCancel').hidden=true}
 window.editDebt=id=>{const d=state.debts.find(x=>x.id===id);editingDebt=id;$('dName').value=d.name;$('dBal').value=d.balance;$('dApr').value=d.apr;$('dMin').value=d.min;
   $('dSave').textContent='Save changes';$('dFormTitle').textContent='Edit debt';$('dCancel').hidden=false;$('dForm').scrollIntoView({behavior:'smooth'})};
