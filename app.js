@@ -109,7 +109,7 @@ function renderDashboard(){
 // Bars for monthly income and expenses, line for running balance
 function chart(P){
   const W=900,Hh=280,L=70,R=12,T=12,B=46,iw=W-L-R,ih=Hh-T-B,cs=getComputedStyle(document.documentElement);
-  const ci=cs.getPropertyValue('--inc').trim(),ce=cs.getPropertyValue('--exp').trim(),ca=cs.getPropertyValue('--acc').trim();
+  const ci=cs.getPropertyValue('--mint-2').trim(),ce=cs.getPropertyValue('--exp').trim(),ca=cs.getPropertyValue('--ink').trim();
   const v=P.flatMap(r=>[r.mi,r.me,r.bal,0]);let mx=Math.max(...v),mn=Math.min(...v);if(mx===mn)mx=mn+1;
   const y=n=>T+ih-(n-mn)/(mx-mn)*ih,bw=iw/P.length,w=Math.max(3,bw*.32),cx=k=>L+bw*k+bw/2;
   const short=n=>{const a=Math.abs(n);return(n<0?'-':'')+'$'+(a>=1e3?(a/1e3).toFixed(a>=1e4?0:1)+'k':Math.round(a))};
@@ -144,7 +144,7 @@ function renderRecurring(){
   $('empty').hidden=items.length>0;$('empty').textContent=state.items.length?'Nothing matches this filter.':'No items yet. Add your income and bills above.';
   $('cats').innerHTML=[...new Set(state.items.map(i=>i.category).filter(Boolean))].sort().map(c=>`<option value="${esc(c)}">`).join('');
   const cats=Object.entries(rt.cats).sort((a,b)=>b[1]-a[1]);
-  $('catTable').innerHTML=cats.map(([c,v])=>`<tr><td>${esc(c)}</td><td class="num">${money(v)}</td><td class="num">${money(v*12)}</td><td><span class="bar"><i style="width:${rt.exp?v/rt.exp*100:0}%;background:var(--acc)"></i></span>${rt.exp?pct(v/rt.exp):''}</td></tr>`).join('')
+  $('catTable').innerHTML=cats.map(([c,v])=>`<tr><td>${esc(c)}</td><td class="num">${money(v)}</td><td class="num">${money(v*12)}</td><td><span class="bar"><i style="width:${rt.exp?v/rt.exp*100:0}%;background:var(--mint-2)"></i></span>${rt.exp?pct(v/rt.exp):''}</td></tr>`).join('')
     +(cats.length?`<tr class="total"><th>Total</th><th class="num">${money(rt.exp)}</th><th class="num">${money(rt.exp*12)}</th><th></th></tr>`:'<tr><td class="muted">No recurring expenses yet.</td></tr>');
 }
 function resetForm(){editing=null;$('form').reset();$('fFreq').value='monthly';$('fDate').value=fd(new Date());$('saveBtn').textContent='Add';$('formTitle').textContent='Add an item';$('cancelBtn').hidden=true;syncFreq()}
@@ -260,7 +260,7 @@ window.toggleConsol=el=>{const s=new Set(state.consol.ids);el.checked?s.add(el.v
 // Lines of total debt left over time for each strategy
 function debtChart(P,method){
   const W=900,Hh=280,L=60,R=12,T=12,B=60,iw=W-L-R,ih=Hh-T-B,cs=getComputedStyle(document.documentElement),ca=cs.getPropertyValue('--acc').trim();
-  const keys=Object.keys(DebtPlan.STRATEGIES),cols={snowball:'#3f6f8f',avalanche:'#a5402f',cashflow:'#3f7a3a',utilization:'#7b5aa6',custom:'#c08a2c'};
+  const keys=Object.keys(DebtPlan.STRATEGIES),cols={snowball:'#0e8f5e',avalanche:'#c53030',cashflow:'#2563eb',utilization:'#7c3aed',custom:'#d97706'};
   const N=Math.max(...keys.map(k=>P[k].months.length),1),n=Math.min(Math.max(N,6),240);
   const f=P[method].months[0],start=f?f.balance+f.paid-f.interest:0;
   const pts=p=>[start,...p.months.slice(0,n).map(r=>r.balance)];
@@ -270,9 +270,9 @@ function debtChart(P,method){
   for(let g=0;g<=4;g++){const v=mx*g/4;s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-8}" y="${y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${short(v)}</text>`}
   const every=Math.ceil(n/8);for(let k=0;k<=n;k+=every)s+=`<text x="${x(k)}" y="${Hh-B+16}" text-anchor="${k+every>n&&k>0?'end':'middle'}" font-size="11" fill="currentColor" fill-opacity=".6">${monthAt(k).toLocaleDateString(undefined,{month:'short'})} '${String(monthAt(k).getFullYear()).slice(2)}</text>`;
   const line=(p,c,w,dash,op)=>`<polyline points="${pts(p).map((v,k)=>x(k)+','+y(v)).join(' ')}" fill="none" stroke="${c}" stroke-width="${w}" stroke-opacity="${op||1}" stroke-linejoin="round"${dash?' stroke-dasharray="5 4"':''}/>`;
-  s+=line(P.minimum,'#8c8477',2,1);keys.filter(k=>k!==method).forEach(k=>s+=line(P[k],cols[k],1.8,0,.55));s+=line(P[method],cols[method],4);
+  s+=line(P.minimum,'#8b949c',2,1);keys.filter(k=>k!==method).forEach(k=>s+=line(P[k],cols[k],1.8,0,.55));s+=line(P[method],cols[method],4);
   let lx=L,ly=Hh-28;[...keys,'minimum'].forEach((k,i)=>{const lbl=k==='minimum'?'Minimums only':DebtPlan.STRATEGIES[k].label;if(lx+30+lbl.length*7>W){lx=L;ly+=18}
-    s+=`<line x1="${lx}" x2="${lx+18}" y1="${ly-4}" y2="${ly-4}" stroke="${k==='minimum'?'#8c8477':cols[k]}" stroke-width="${k===method?4:2}"${k==='minimum'?' stroke-dasharray="5 4"':''}/><text x="${lx+23}" y="${ly}" font-size="12" fill="currentColor" ${k===method?'font-weight="700"':''}>${lbl}</text>`;lx+=40+lbl.length*7});
+    s+=`<line x1="${lx}" x2="${lx+18}" y1="${ly-4}" y2="${ly-4}" stroke="${k==='minimum'?'#8b949c':cols[k]}" stroke-width="${k===method?4:2}"${k==='minimum'?' stroke-dasharray="5 4"':''}/><text x="${lx+23}" y="${ly}" font-size="12" fill="currentColor" ${k===method?'font-weight="700"':''}>${lbl}</text>`;lx+=40+lbl.length*7});
   return s+'</svg>'}
 function resetDebtForm(){editingDebt=null;$('dForm').reset();$('dSave').textContent='Add debt';$('dFormTitle').textContent='Add another debt (not a credit card)';$('dCancel').hidden=true}
 window.editDebt=id=>{const d=state.debts.find(x=>x.id===id);editingDebt=id;$('dName').value=d.name;$('dBal').value=d.balance;$('dApr').value=d.apr;$('dMin').value=d.min;
