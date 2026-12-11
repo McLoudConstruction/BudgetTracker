@@ -103,3 +103,11 @@ details.how summary{cursor:pointer;font-weight:600}details.how{font-size:14px;ma
   .cols{grid-template-columns:1fr}
   tr.detail ul{columns:1}
 }
+
+label.check{display:grid;gap:2px;align-self:center;grid-column:span 2}label.check span:first-child{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:14px;font-weight:600}label.check input{width:auto}
+.season{grid-column:1/-1;background:var(--tint);border:1px solid var(--line);border-radius:10px;padding:14px}
+.season p{margin:8px 0}
+.months{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}.months label{font-size:12px}.months label{min-width:0}.months input{padding:6px 8px;width:100%;min-width:0}
+.months input.est{color:var(--mute);font-style:italic}
+.seastable td,.seastable th{padding:8px 6px}.seastable .now{background:var(--tint);font-weight:700}
+@media (max-width:860px){.months{grid-template-columns:repeat(3,1fr)}}
