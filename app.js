@@ -5,8 +5,8 @@ const FREQ={once:'One time',weekly:'Weekly',biweekly:'Every 2 weeks',monthly:'Mo
 const PERMONTH={once:0,weekly:52/12,biweekly:26/12,monthly:1,quarterly:1/3,yearly:1/12};
 const SB_URL='https://eypznikqznggqsydfckn.supabase.co',SB_KEY='sb_publishable_taExmCOvcNMBZlcBMuRDDQ_GzV7BYq1';
 const sb=supabase.createClient(SB_URL,SB_KEY);
-function blank(){return{items:[],startBal:0,cards:[],debts:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22}}}
-function normalize(d){const s={...blank(),...(d||{})};['items','cards','debts','debtOrder'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});s.consol={...blank().consol,...(s.consol||{})};if(!Array.isArray(s.consol.ids))s.consol.ids=[];return s}
+function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],startBal:0,cards:[],debts:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22}}}
+function normalize(d){const s={...blank(),...(d||{})};['items','cards','debts','debtOrder'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});if(!Array.isArray(s.people)||!s.people.length)s.people=blank().people;s.consol={...blank().consol,...(s.consol||{})};if(!Array.isArray(s.consol.ids))s.consol.ids=[];return s}
 let state=blank(),editing=null,editingCard=null,editingDebt=null;
 function save(){render();writeCloud()}
 const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -32,6 +32,15 @@ function occurrences(it,from,to){
   return out}
 const signed=it=>it.type==='income'?+it.amount:-it.amount;
 const amt=(it,d)=>Season.amountOn(it,d);const signedOn=(it,d)=>it.type==='income'?amt(it,d):-amt(it,d);
+const CATS={expense:['Housing','Utilities','Groceries','Dining out','Transportation & fuel','Car payment','Insurance','Healthcare','Debt payments','Phone & internet','Subscriptions','Childcare & education','Pets','Entertainment','Personal care','Clothing','Home maintenance','Savings & investing','Gifts & donations','Taxes','Travel','Other'],
+  income:['Paycheck','Side income','Business income','Benefits','Interest & dividends','Rental income','Gifts received','Refunds','Other income']};
+const whoName=w=>w==='both'?'Both':(state.people.find(p=>p.id===w)||{}).name||'';
+function catOptions(type,cur){const base=CATS[type]||CATS.expense,used=[...new Set(state.items.filter(i=>i.type===type).map(i=>i.category).filter(c=>c&&!base.includes(c)))].sort();
+  if(cur&&!base.includes(cur)&&!used.includes(cur))used.push(cur);
+  return '<option value="">Choose…</option>'+base.map(c=>`<option>${esc(c)}</option>`).join('')+(used.length?`<optgroup label="Your categories">${used.map(c=>`<option>${esc(c)}</option>`).join('')}</optgroup>`:'')+'<option value="__custom">Add your own…</option>'}
+function setCat(v){$('fCat').innerHTML=catOptions($('fType').value,v);$('fCat').value=v||'';$('catCustomWrap').hidden=true;$('fCatCustom').value=''}
+const catValue=()=>$('fCat').value==='__custom'?$('fCatCustom').value.trim():$('fCat').value;
+function whoOptions(sel,withAll){sel.innerHTML=(withAll?'<option value="all">Everyone</option>':'')+state.people.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')+'<option value="both">Both / shared</option>'+(withAll?'<option value="">Not set</option>':'')}
 const pm=it=>Season.perMonthAvg(it)??it.amount*PERMONTH[it.freq];
 const tile=(l,v,c,sub)=>`<div class="tile"><div class="lbl">${l}</div><div class="val ${c||''}">${v}</div>${sub?`<div class="sub">${sub}</div>`:''}</div>`;
 const monthAt=k=>{const t=new Date();return new Date(t.getFullYear(),t.getMonth()+k,1)};
@@ -137,18 +146,22 @@ function renderRecurring(){
     +tile('Income per month',money(rt.inc),'inc',money(rt.inc*12)+' a year')+tile('Left each month',money(rt.net),rt.net>=0?'inc':'exp',rt.inc?pct(rt.exp/rt.inc)+' of income goes to bills':'');
   const top=Object.entries(rt.cats).sort((a,b)=>b[1]-a[1])[0];
   $('recLede').innerHTML=nExp?`Your recurring bills come to <b>${money(rt.exp)}</b> a month, or <b>${money(rt.exp*12)}</b> a year.${top?` The biggest category is <b>${esc(top[0])}</b> at ${money(top[1])} a month.`:''} Everything here feeds the projection on the Dashboard.`:'Add the bills and income that repeat, like rent, phone, insurance and paychecks. Everything here feeds the projection on the Dashboard.';
-  const f=$('filter').value;
-  const items=state.items.filter(i=>f==='all'||i.type===f||(f==='once'&&i.freq==='once')||(f==='recurring'&&i.freq!=='once'))
+  const f=$('filter').value,wsel=$('whoFilter'),wf=wsel.value||'all';whoOptions(wsel,true);wsel.value=wf;
+  const items=state.items.filter(i=>f==='all'||i.type===f||(f==='once'&&i.freq==='once')||(f==='recurring'&&i.freq!=='once')).filter(i=>wf==='all'||(i.who||'')===wf)
     .sort((a,b)=>a.type.localeCompare(b.type)||pm(b)-pm(a)||a.date.localeCompare(b.date));
   $('itemCount').textContent=items.length;
   $('list').innerHTML=items.map(i=>`<tr class="${i.end&&pd(i.end)<today?'ended':''}"><td>${esc(i.name)}${i.note?`<div class="sub2">${esc(i.note)}</div>`:''}</td>
-    <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${FREQ[i.freq]}${i.monthly&&i.freq==='monthly'?' <span class="pill gold">seasonal</span>':''}</td>
+    <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${esc(whoName(i.who))||'<span class="sub2">—</span>'}</td><td>${FREQ[i.freq]}${i.monthly&&i.freq==='monthly'?' <span class="pill gold">seasonal</span>':''}</td>
     <td>${i.freq==='once'?nice(i.date):'from '+nice(i.date)+(i.end?' to '+nice(i.end):'')}</td>
     <td class="num ${i.type==='income'?'inc':'exp'}">${i.monthly&&i.freq==='monthly'?`${money(Math.min(...i.monthly))}–${money(Math.max(...i.monthly))}<div class="sub2">varies by season</div>`:money(+i.amount)}</td><td class="num">${i.freq==='once'?'—':money(pm(i))}</td><td class="num">${i.freq==='once'?'—':money(pm(i)*12)}</td>
     <td><button class="link" onclick="edit('${i.id}')">Edit</button><button class="link" onclick="dup('${i.id}')">Copy</button><button class="link" onclick="del('${i.id}')">Delete</button></td></tr>`).join('');
   $('empty').hidden=items.length>0;$('empty').textContent=state.items.length?'Nothing matches this filter.':'No items yet. Add your income and bills above.';
-  $('cats').innerHTML=[...new Set(state.items.map(i=>i.category).filter(Boolean))].sort().map(c=>`<option value="${esc(c)}">`).join('');
   renderSeasonal(rec);
+  const P=state.people,n=P.length,by=Object.fromEntries(P.map(p=>[p.id,{own:0,shared:0,inc:0}]));let unset=0,unsetInc=0;
+  rec.forEach(i=>{const v=pm(i);if(i.type==='income'){if(i.who==='both')P.forEach(p=>by[p.id].inc+=v/n);else if(by[i.who])by[i.who].inc+=v;else unsetInc+=v}
+    else{if(i.who==='both')P.forEach(p=>by[p.id].shared+=v/n);else if(by[i.who])by[i.who].own+=v;else unset+=v}});
+  $('whoTable').innerHTML=P.map(p=>{const b=by[p.id];return `<tr><td><b>${esc(p.name)}</b></td><td class="num">${money(b.own)}</td><td class="num">${money(b.shared)}</td><td class="num exp">${money(b.own+b.shared)}</td><td class="num inc">${money(b.inc)}</td></tr>`}).join('')
+    +(unset||unsetInc?`<tr><td>Not set <span class="sub2">edit items to pick whose</span></td><td class="num">${money(unset)}</td><td></td><td class="num exp">${money(unset)}</td><td class="num inc">${money(unsetInc)}</td></tr>`:'');
   const cats=Object.entries(rt.cats).sort((a,b)=>b[1]-a[1]);
   $('catTable').innerHTML=cats.map(([c,v])=>`<tr><td>${esc(c)}</td><td class="num">${money(v)}</td><td class="num">${money(v*12)}</td><td><span class="bar"><i style="width:${rt.exp?v/rt.exp*100:0}%;background:var(--mint-2)"></i></span>${rt.exp?pct(v/rt.exp):''}</td></tr>`).join('')
     +(cats.length?`<tr class="total"><th>Total</th><th class="num">${money(rt.exp)}</th><th class="num">${money(rt.exp*12)}</th><th></th></tr>`:'<tr><td class="muted">No recurring expenses yet.</td></tr>');
@@ -168,13 +181,13 @@ function renderSeasonal(rec){
     s+=`<text x="${L+bw*k+bw/2}" y="${H-10}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity=".6">${Season.MONTHS[d.getMonth()]}</text>`});
   s+=`<g font-size="12" fill="currentColor">${seas.map((i,j)=>`<rect x="${L+j*150}" y="0" width="10" height="10" fill="${cols[j%cols.length]}"/><text x="${L+14+j*150}" y="9">${esc(i.name).slice(0,18)}</text>`).join('')}</g>`;
   $('seasChart').innerHTML=s+'</svg>'}
-function resetForm(){editing=null;$('form').reset();$('fFreq').value='monthly';$('fDate').value=fd(new Date());$('saveBtn').textContent='Add';$('formTitle').textContent='Add an item';$('cancelBtn').hidden=true;setMonths([]);syncFreq()}
+function resetForm(){editing=null;$('form').reset();whoOptions($('fWho'));$('fWho').value='both';setCat('');$('fFreq').value='monthly';$('fDate').value=fd(new Date());$('saveBtn').textContent='Add';$('formTitle').textContent='Add an item';$('cancelBtn').hidden=true;setMonths([]);syncFreq()}
 $('fPattern').innerHTML=Object.entries(Season.PATTERNS).map(([k,p])=>`<option value="${k}">${p.label}</option>`).join('');
 $('fMonths').innerHTML=Season.MONTHS.map((m,i)=>`<label>${m}<input type="number" step="0.01" min="0" data-m="${i}"></label>`).join('');
 const monthInputs=()=>[...document.querySelectorAll('#fMonths input')];
 function setMonths(v,est){monthInputs().forEach((el,i)=>{el.value=v[i]??'';el.classList.toggle('est',!!(est&&est[i]))});seasAvg()}
 function seasAvg(){const v=monthInputs().map(el=>el.value);const n=v.filter(x=>x!=='').length;$('seasAvg').textContent=n===12?`Average ${money(Season.average(v.map(Number)))} a month`:n?`${12-n} month${12-n>1?'s':''} blank`:''}
-function guessPattern(){const n=($('fName').value+' '+$('fCat').value).toLowerCase();return /gas|propane|furnace/.test(n)?'gasHeat':/water|sewer|trash/.test(n)?'water':/electric|power|energy/.test(n)?'electricAC':'flat'}
+function guessPattern(){const n=($('fName').value+' '+catValue()).toLowerCase();return /gas|propane|furnace/.test(n)?'gasHeat':/water|sewer|trash/.test(n)?'water':/electric|power|energy/.test(n)?'electricAC':'flat'}
 function filledMonths(){const v=monthInputs().map(el=>el.value);return Season.fill(v,$('fPattern').value,parseFloat($('fAmt').value)||0)}
 $('fillBtn').onclick=()=>{const before=monthInputs().map(el=>el.value==='');setMonths(filledMonths(),before)};
 $('fMonths').oninput=e=>{e.target.classList.remove('est');seasAvg()};
@@ -182,7 +195,7 @@ $('fSeas').onchange=()=>{if($('fSeas').checked&&!$('fPattern').dataset.touched)$
 $('fPattern').onchange=()=>{$('fPattern').dataset.touched=1};
 function syncFreq(){const once=$('fFreq').value==='once',monthly=$('fFreq').value==='monthly';$('endWrap').style.visibility=once?'hidden':'visible';$('dateLbl').textContent=once?'Date':'Start / first date';
   $('seasWrap').hidden=!monthly;const on=monthly&&$('fSeas').checked;$('seasPanel').hidden=!on;$('amtLbl').textContent=on?'Average bill ($)':'Amount ($)';$('fAmt').required=!on}
-function fill(i){$('fType').value=i.type;$('fName').value=i.name;$('fAmt').value=i.amount;$('fCat').value=i.category||'';$('fFreq').value=i.freq;$('fDate').value=i.date;$('fEnd').value=i.end||'';$('fNote').value=i.note||'';
+function fill(i){$('fType').value=i.type;$('fName').value=i.name;$('fAmt').value=i.amount;setCat(i.category||'');$('fWho').value=i.who||'both';$('fFreq').value=i.freq;$('fDate').value=i.date;$('fEnd').value=i.end||'';$('fNote').value=i.note||'';
   $('fSeas').checked=!!i.monthly;$('fPattern').value=i.pattern||'flat';$('fPattern').dataset.touched=i.monthly?1:'';setMonths(i.monthly||[]);syncFreq()}
 window.edit=id=>{const i=state.items.find(x=>x.id===id);editing=id;fill(i);$('saveBtn').textContent='Save changes';$('formTitle').textContent='Edit item';$('cancelBtn').hidden=false;$('form').scrollIntoView({behavior:'smooth'})};
 window.dup=id=>{const i=state.items.find(x=>x.id===id);resetForm();fill(i);$('fName').value=i.name+' (copy)';$('form').scrollIntoView({behavior:'smooth'})};
@@ -190,14 +203,20 @@ window.del=id=>{const i=state.items.find(x=>x.id===id);if(confirm(`Delete "${i.n
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 $('form').onsubmit=e=>{e.preventDefault();
   const it={id:editing||newId(''),type:$('fType').value,name:$('fName').value.trim(),amount:r2(parseFloat($('fAmt').value)||0),
-    category:$('fCat').value.trim(),freq:$('fFreq').value,date:$('fDate').value,end:$('fFreq').value==='once'?'':$('fEnd').value,note:$('fNote').value.trim()};
+    category:catValue(),who:$('fWho').value,freq:$('fFreq').value,date:$('fDate').value,end:$('fFreq').value==='once'?'':$('fEnd').value,note:$('fNote').value.trim()};
   if(it.freq==='monthly'&&$('fSeas').checked){const v=monthInputs().map(el=>el.value);
     if(!v.some(x=>x!=='')&&!it.amount){alert('Type at least one past bill, or an average bill, so the months can be filled in.');return}
     it.monthly=filledMonths();it.pattern=$('fPattern').value;it.amount=Season.average(it.monthly)}
   if(it.end&&it.end<it.date){alert('End date is before the start date.');return}
   if(editing)state.items=state.items.map(x=>x.id===editing?it:x);else state.items.push(it);
   resetForm();save()};
-$('cancelBtn').onclick=resetForm;$('fFreq').onchange=syncFreq;$('filter').onchange=render;$('horizon').onchange=render;
+$('fType').onchange=()=>{const v=catValue();setCat((CATS[$('fType').value]||[]).includes(v)?v:'')};
+$('fCat').onchange=()=>{const c=$('fCat').value==='__custom';$('catCustomWrap').hidden=!c;if(c)$('fCatCustom').focus()};
+function renderPeople(){$('peopleList').innerHTML=state.people.map((p,i)=>`<div class="inline"><input data-pid="${p.id}" value="${esc(p.name)}" required maxlength="30" style="flex:1">${state.people.length>1?`<button type="button" class="link" onclick="removePerson('${p.id}')">Remove</button>`:''}</div>`).join('')}
+$('addPerson').onclick=()=>{state.people.push({id:newId('p'),name:'Person '+(state.people.length+1)});renderPeople()};
+window.removePerson=id=>{const used=state.items.filter(i=>i.who===id).length;if(!confirm(`Remove ${whoName(id)}?`+(used?` Their ${used} item${used>1?'s':''} will show as "Not set".`:'')))return;state.people=state.people.filter(p=>p.id!==id);state.items.forEach(i=>{if(i.who===id)i.who=''});save();renderPeople()};
+$('peopleForm').onsubmit=e=>{e.preventDefault();document.querySelectorAll('#peopleList input').forEach(el=>{const p=state.people.find(x=>x.id===el.dataset.pid);if(p)p.name=el.value.trim()||p.name});save();resetForm();renderPeople();$('peopleMsg').textContent='Saved.'};
+$('cancelBtn').onclick=resetForm;$('fFreq').onchange=syncFreq;$('filter').onchange=render;$('whoFilter').onchange=render;$('horizon').onchange=render;
 $('startBal').onchange=e=>{state.startBal=parseFloat(e.target.value)||0;save()};
 
 // ---------- credit cards ----------
@@ -349,7 +368,7 @@ async function loadCloud(){setStatus('Loading your budget…');
   const{data,error}=await sb.from('budgets').select('data').eq('user_id',user.id).maybeSingle();
   if(error){setStatus(`Could not load your budget (${esc(error.message)}). <button class="primary" onclick="location.reload()">Reload</button>`,true);return false}
   state=normalize(data?data.data:null);
-  resetForm();render();
+  resetForm();render();renderPeople();
   setStatus(state.items.length||state.cards.length?'Loaded · saves automatically to your account':'Welcome! Add items under Recurring expenses, or restore a file under Import / export.',!state.items.length&&!state.cards.length);
   return true}
 function show(v){$('authView').hidden=v!=='auth';$('appView').hidden=v!=='app'}
