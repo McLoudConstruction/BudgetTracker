@@ -55,6 +55,15 @@ function catOptions(type,cur){const base=CATS[type]||CATS.expense,used=[...new S
 function setCat(v){$('fCat').innerHTML=catOptions($('fType').value,v);$('fCat').value=v||'';$('catCustomWrap').hidden=true;$('fCatCustom').value=''}
 const catValue=()=>$('fCat').value==='__custom'?$('fCatCustom').value.trim():$('fCat').value;
 function whoOptions(sel,withAll){sel.innerHTML=(withAll?'<option value="all">Everyone</option>':'')+state.people.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')+'<option value="both">Both / shared</option>'+(withAll?'<option value="">Not set</option>':'')}
+// Which bank account or credit card an item is paid from / deposited to: 'acct:<id>' | 'card:<id>' | '' (not set)
+function acctOptions(sel,withAll){const A=state.accounts,C=state.cards,cur=sel.value;
+  sel.innerHTML=(withAll?'<option value="all">All accounts &amp; cards</option>':'')+'<option value="">'+(withAll?'Not set':'Not set')+'</option>'
+    +(A.length?'<optgroup label="Bank accounts">'+A.map(a=>`<option value="acct:${a.id}">${esc(a.name)}</option>`).join('')+'</optgroup>':'')
+    +(C.length?'<optgroup label="Credit cards">'+C.map(c=>`<option value="card:${c.id}">${esc(c.name)}${c.last4?' ••'+esc(c.last4):''}</option>`).join('')+'</optgroup>':'');
+  sel.value=withAll&&!sel.dataset.init?'all':[...sel.options].some(o=>o.value===cur)?cur:(withAll?'all':'');sel.dataset.init=1}
+function acctName(v){if(!v)return '';const[k,id]=v.split(':');if(k==='acct'){const a=state.accounts.find(x=>x.id===id);return a?a.name:''}
+  const c=state.cards.find(x=>x.id===id);return c?c.name+(c.last4?' ••'+c.last4:''):''}
+const setAcct=(sel,v)=>{acctOptions(sel);sel.value=[...sel.options].some(o=>o.value===v)?v:''};
 const baseN=it=>it.type==='income'?BASEMONTH[it.freq]:0;
 const pm=it=>Season.perMonthAvg(it)??it.amount*(baseN(it)||PERMONTH[it.freq]);
 const py=it=>it.freq==='monthly'?pm(it)*12:it.amount*PERYEAR[it.freq];
@@ -99,9 +108,9 @@ const loanWord=a=>a.kind==='home'?'mortgage':'loan';
 function assetItems(){const out=[];
   state.assets.forEach(a=>{if(a.showBill===false)return;const S=assetStatus(a),who=a.who||'both';
     if(S&&!S.err&&!S.paidOff)out.push({id:'asset:'+a.id,asset:a.id,type:'expense',name:a.name+(a.kind==='home'?' mortgage':' payment'),amount:S.monthly,
-      category:a.kind==='home'?'Housing':a.kind==='vehicle'?'Car payment':'Debt payments',who,freq:'monthly',date:fd(S.next),end:fd(S.end),lastDate:fd(S.end),lastAmt:S.lastAmt,
+      category:a.kind==='home'?'Housing':a.kind==='vehicle'?'Car payment':'Debt payments',who,acct:a.acct||'',freq:'monthly',date:fd(S.next),end:fd(S.end),lastDate:fd(S.end),lastAmt:S.lastAmt,
       pmi:S.pmiMonths?S.pmi:0,pmiEnd:S.pmiMonths&&S.pmiMonths<S.months?fd(S.pmiEnd):'',note:`${S.apr}% ${loanWord(a)}, ${S.months} payments left`+(S.escrowMo||S.pmiMonths?', with '+[S.escrowMo?'escrow':'',S.pmiMonths?'PMI':''].filter(Boolean).join(' + '):'')});
-    if(a.kind==='home'&&+a.hoa>0){const n=S&&!S.err&&!S.paidOff?S.next:monthAt(1);out.push({id:'asset-hoa:'+a.id,asset:a.id,type:'expense',name:a.name+' HOA',amount:r2(+a.hoa),category:'Housing',who,freq:'monthly',date:fd(n),end:'',note:'HOA dues'})}});
+    if(a.kind==='home'&&+a.hoa>0){const n=S&&!S.err&&!S.paidOff?S.next:monthAt(1);out.push({id:'asset-hoa:'+a.id,asset:a.id,type:'expense',name:a.name+' HOA',amount:r2(+a.hoa),category:'Housing',who,acct:a.acct||'',freq:'monthly',date:fd(n),end:'',note:'HOA dues'})}});
   return out}
 const allItems=()=>state.items.concat(assetItems(),salaryItems(),typeof investItems==='function'?investItems():[]);
 function recurringTotals(){const t=todayD();let inc=0,exp=0,incYear=0,extraYear=0;const cats={};
@@ -203,12 +212,12 @@ function renderRecurring(){
     +tile('Income per month',money(rt.inc),'inc',rt.extraYear?`2 paychecks a month · ${money(rt.incYear)} a year incl. ${money(rt.extraYear)} in extra paychecks`:money(rt.incYear)+' a year')+tile('Left each month',money(rt.net),rt.net>=0?'inc':'exp',rt.inc?pct(rt.exp/rt.inc)+' of income goes to bills':'');
   const top=Object.entries(rt.cats).sort((a,b)=>b[1]-a[1])[0];
   $('recLede').innerHTML=nExp?`Your recurring bills come to <b>${money(rt.exp)}</b> a month, or <b>${money(rt.exp*12)}</b> a year.${top?` The biggest category is <b>${esc(top[0])}</b> at ${money(top[1])} a month.`:''} Everything here feeds the <a href="#projection">projection</a>.`:'Add the bills and income that repeat, like rent, phone, insurance and paychecks. Everything here feeds the <a href="#projection">projection</a>.';
-  const f=$('filter').value,wsel=$('whoFilter'),wf=wsel.value||'all';whoOptions(wsel,true);wsel.value=wf;
-  const items=all.filter(i=>f==='all'||i.type===f||(f==='once'&&i.freq==='once')||(f==='recurring'&&i.freq!=='once')).filter(i=>wf==='all'||(i.who||'')===wf)
+  const f=$('filter').value,wsel=$('whoFilter'),wf=wsel.value||'all';whoOptions(wsel,true);wsel.value=wf;const asel=$('acctFilter');acctOptions(asel,true);const af=asel.value;
+  const items=all.filter(i=>f==='all'||i.type===f||(f==='once'&&i.freq==='once')||(f==='recurring'&&i.freq!=='once')).filter(i=>wf==='all'||(i.who||'')===wf).filter(i=>af==='all'||(i.acct||'')===af)
     .sort((a,b)=>a.type.localeCompare(b.type)||pm(b)-pm(a)||a.date.localeCompare(b.date));
   $('itemCount').textContent=items.length;
   $('list').innerHTML=items.map(i=>`<tr class="${i.end&&pd(i.end)<today?'ended':''}"><td>${esc(i.name)}${i.asset||i.salary||i.invest?' <span class="pill gold">linked</span>':''}${i.note?`<div class="sub2">${esc(i.note)}</div>`:''}</td>
-    <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${esc(whoName(i.who))||'<span class="sub2">—</span>'}</td><td>${FREQ[i.freq]}${i.monthly&&i.freq==='monthly'?' <span class="pill gold">seasonal</span>':''}</td>
+    <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${esc(whoName(i.who))||'<span class="sub2">—</span>'}</td><td>${esc(acctName(i.acct))||'<span class="sub2">—</span>'}</td><td>${FREQ[i.freq]}${i.monthly&&i.freq==='monthly'?' <span class="pill gold">seasonal</span>':''}</td>
     <td>${i.freq==='once'?nice(i.date):'from '+nice(i.date)+(i.end?' to '+nice(i.end):'')}</td>
     <td class="num ${i.type==='income'?'inc':'exp'}">${i.monthly&&i.freq==='monthly'?`${money(Math.min(...i.monthly))}–${money(Math.max(...i.monthly))}<div class="sub2">varies by season</div>`:money(+i.amount)}</td><td class="num">${i.freq==='once'?'—':money(pm(i))}</td><td class="num">${i.freq==='once'?'—':money(py(i))}</td>
     <td>${i.invest?`<button class="link" onclick="openInvest('${i.invest}')">Edit account</button>`:i.salary?`<button class="link" onclick="openSalary('${i.salary}')">Edit salary</button>`:i.asset?`<button class="link" onclick="openAsset('${i.asset}')">Edit in profile</button>`:`<button class="link" onclick="edit('${i.id}')">Edit</button><button class="link" onclick="dup('${i.id}')">Copy</button><button class="link" onclick="del('${i.id}')">Delete</button>`}</td></tr>`).join('');
@@ -238,7 +247,7 @@ function renderSeasonal(rec){
     s+=`<text x="${L+bw*k+bw/2}" y="${H-10}" font-size="11" text-anchor="middle" fill="currentColor" fill-opacity=".6">${Season.MONTHS[d.getMonth()]}</text>`});
   s+=`<g font-size="12" fill="currentColor">${seas.map((i,j)=>`<rect x="${L+j*150}" y="0" width="10" height="10" fill="${cols[j%cols.length]}"/><text x="${L+14+j*150}" y="9">${esc(i.name).slice(0,18)}</text>`).join('')}</g>`;
   $('seasChart').innerHTML=s+'</svg>'}
-function resetForm(){editing=null;$('form').reset();whoOptions($('fWho'));$('fWho').value='both';setCat('');$('fFreq').value='monthly';$('fDate').value=fd(new Date());$('saveBtn').textContent='Add';$('formTitle').textContent='Add an item';$('cancelBtn').hidden=true;setMonths([]);syncFreq()}
+function resetForm(){editing=null;$('form').reset();whoOptions($('fWho'));$('fWho').value='both';setAcct($('fAcct'),'');setCat('');$('fFreq').value='monthly';$('fDate').value=fd(new Date());$('saveBtn').textContent='Add';$('formTitle').textContent='Add an item';$('cancelBtn').hidden=true;setMonths([]);syncFreq()}
 $('fPattern').innerHTML=Object.entries(Season.PATTERNS).map(([k,p])=>`<option value="${k}">${p.label}</option>`).join('');
 $('fMonths').innerHTML=Season.MONTHS.map((m,i)=>`<label>${m}<input type="number" step="0.01" min="0" data-m="${i}"></label>`).join('');
 const monthInputs=()=>[...document.querySelectorAll('#fMonths input')];
@@ -252,7 +261,7 @@ $('fSeas').onchange=()=>{if($('fSeas').checked&&!$('fPattern').dataset.touched)$
 $('fPattern').onchange=()=>{$('fPattern').dataset.touched=1};
 function syncFreq(){const once=$('fFreq').value==='once',monthly=$('fFreq').value==='monthly';$('endWrap').style.visibility=once?'hidden':'visible';$('dateLbl').textContent=once?'Date':'Start / first date';
   $('seasWrap').hidden=!monthly;const on=monthly&&$('fSeas').checked;$('seasPanel').hidden=!on;$('amtLbl').textContent=on?'Average bill ($)':'Amount ($)';$('fAmt').required=!on}
-function fill(i){$('fType').value=i.type;$('fName').value=i.name;$('fAmt').value=i.amount;setCat(i.category||'');$('fWho').value=i.who||'both';$('fFreq').value=i.freq;$('fDate').value=i.date;$('fEnd').value=i.end||'';$('fNote').value=i.note||'';
+function fill(i){$('fType').value=i.type;$('fName').value=i.name;$('fAmt').value=i.amount;setCat(i.category||'');$('fWho').value=i.who||'both';setAcct($('fAcct'),i.acct||'');$('fFreq').value=i.freq;$('fDate').value=i.date;$('fEnd').value=i.end||'';$('fNote').value=i.note||'';
   $('fSeas').checked=!!i.monthly;$('fPattern').value=i.pattern||'flat';$('fPattern').dataset.touched=i.monthly?1:'';setMonths(i.monthly||[]);syncFreq()}
 window.edit=id=>{const i=state.items.find(x=>x.id===id);editing=id;fill(i);$('saveBtn').textContent='Save changes';$('formTitle').textContent='Edit item';$('cancelBtn').hidden=false;$('form').scrollIntoView({behavior:'smooth'})};
 window.dup=id=>{const i=state.items.find(x=>x.id===id);resetForm();fill(i);$('fName').value=i.name+' (copy)';$('form').scrollIntoView({behavior:'smooth'})};
@@ -260,7 +269,7 @@ window.del=id=>{const i=state.items.find(x=>x.id===id);if(confirm(`Delete "${i.n
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 $('form').onsubmit=e=>{e.preventDefault();
   const it={id:editing||newId(''),type:$('fType').value,name:$('fName').value.trim(),amount:r2(parseFloat($('fAmt').value)||0),
-    category:catValue(),who:$('fWho').value,freq:$('fFreq').value,date:$('fDate').value,end:$('fFreq').value==='once'?'':$('fEnd').value,note:$('fNote').value.trim()};
+    category:catValue(),who:$('fWho').value,acct:$('fAcct').value,freq:$('fFreq').value,date:$('fDate').value,end:$('fFreq').value==='once'?'':$('fEnd').value,note:$('fNote').value.trim()};
   if(it.freq==='monthly'&&$('fSeas').checked){const v=monthInputs().map(el=>el.value);
     if(!v.some(x=>x!=='')&&!it.amount){alert('Type at least one past bill, or an average bill, so the months can be filled in.');return}
     it.monthly=filledMonths();it.pattern=$('fPattern').value;it.amount=Season.average(it.monthly)}
@@ -273,7 +282,7 @@ function renderPeople(){$('peopleList').innerHTML=state.people.map((p,i)=>`<div 
 $('addPerson').onclick=()=>{state.people.push({id:newId('p'),name:'Person '+(state.people.length+1)});renderPeople()};
 window.removePerson=id=>{const used=state.items.filter(i=>i.who===id).length;if(!confirm(`Remove ${whoName(id)}?`+(used?` Their ${used} item${used>1?'s':''} will show as "Not set".`:'')))return;state.people=state.people.filter(p=>p.id!==id);state.items.concat(state.assets).forEach(i=>{if(i.who===id)i.who=''});save();renderPeople()};
 $('peopleForm').onsubmit=e=>{e.preventDefault();document.querySelectorAll('#peopleList input').forEach(el=>{const p=state.people.find(x=>x.id===el.dataset.pid);if(p)p.name=el.value.trim()||p.name});save();resetForm();renderPeople();$('peopleMsg').textContent='Saved.'};
-$('cancelBtn').onclick=resetForm;$('fFreq').onchange=syncFreq;$('filter').onchange=render;$('whoFilter').onchange=render;$('horizon').onchange=render;
+$('cancelBtn').onclick=resetForm;$('fFreq').onchange=syncFreq;$('filter').onchange=render;$('whoFilter').onchange=render;$('acctFilter').onchange=render;$('horizon').onchange=render;
 
 
 // ---------- bank accounts ----------
@@ -310,7 +319,7 @@ let paySel=null,payEditing=null;
 const payName=s=>s.label||((whoName(s.who)&&s.who!=='both'?whoName(s.who)+'’s':'My')+' paycheck');
 const payEst=s=>({...Tax.estimate(s),freq:s.freq});
 function salaryItems(){return state.salaries.filter(s=>s.showIncome!==false&&+s.salary>0&&s.next).map(s=>{const e=payEst(s),f=firstCheck(s,e);
-  const it={id:'pay:'+s.id,salary:s.id,type:'income',name:payName(s),amount:e.check.net,category:'Paycheck',who:s.who||'',freq:s.freq,date:s.next,end:'',note:`Take-home from ${money0(+s.salary)} a year, ${e.year} tax estimate`};
+  const it={id:'pay:'+s.id,salary:s.id,type:'income',name:payName(s),amount:e.check.net,category:'Paycheck',who:s.who||'',acct:s.acct||'',freq:s.freq,date:s.next,end:'',note:`Take-home from ${money0(+s.salary)} a year, ${e.year} tax estimate`};
   // New job: no paychecks before the start date, and the first one only pays for the days worked
   if(f){it.after=s.started;if(f.part<1){it.firstDate=fd(f.date);it.firstAmt=f.net}it.note+=`; job starts ${nice(s.started)}`}
   return it})}
@@ -324,7 +333,7 @@ function firstCheck(s,e){if(!s.started||!s.next||!(+s.salary>0))return null;cons
 $('pyState').innerHTML='<option value="">Choose your state…</option>'+Tax.states().map(x=>`<option value="${x.code}">${esc(x.name)}${x.none?' (no income tax)':''}</option>`).join('');
 $('pyFreq').innerHTML=Object.entries(PAYFREQ).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 $('pyStatus').innerHTML=Object.entries(FILING).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-const PY_FIELDS={pyWho:'who',pyLabel:'label',pySalary:'salary',pyFreq:'freq',pyNext:'next',pyStatus:'status',pyState:'state',pyK401:'k401Pct',pyHealth:'health',pyKids:'kids',pyOther:'otherDeps',pyLocal:'localPct',pyStarted:'started',pyFirstWeeks:'firstWeeks'};
+const PY_FIELDS={pyWho:'who',pyLabel:'label',pySalary:'salary',pyFreq:'freq',pyNext:'next',pyStatus:'status',pyState:'state',pyK401:'k401Pct',pyHealth:'health',pyKids:'kids',pyOther:'otherDeps',pyLocal:'localPct',pyStarted:'started',pyFirstWeeks:'firstWeeks',pyAcct:'acct'};
 function payForm(){const s={id:payEditing||newId('s')};Object.entries(PY_FIELDS).forEach(([f,k])=>s[k]=$(f).value);
   ['salary','k401Pct','health','localPct','firstWeeks'].forEach(k=>s[k]=s[k]===''||s[k]==null?'':r2(parseFloat(s[k])||0));['kids','otherDeps'].forEach(k=>s[k]=s[k]===''?'':Math.max(0,parseInt(s[k])||0));
   s.label=s.label.trim();s.showIncome=$('pyShow').checked;return s}
@@ -368,7 +377,7 @@ function renderPay(){const L=state.salaries.map(s=>({s,e:+s.salary>0&&s.state?pa
     <td class="num inc">${e?money(e.check.net):'—'}</td><td class="num">${e?money(e.year_.net):'—'}</td><td class="num exp">${e?money(e.year_.taxes):'—'}<div class="sub2">${e?pct(e.effective):''}</div></td>
     <td><button class="link" onclick="openSalary('${s.id}')">Open</button><button class="link" onclick="delSalary('${s.id}')">Delete</button></td></tr>`).join('');
   $('payEmpty').hidden=L.length>0}
-function fillPay(s){whoOptions($('pyWho'));Object.entries(PY_FIELDS).forEach(([f,k])=>$(f).value=s[k]??'');$('pyWho').value=s.who||'both';$('pyShow').checked=s.showIncome!==false;renderPayResult()}
+function fillPay(s){whoOptions($('pyWho'));acctOptions($('pyAcct'));Object.entries(PY_FIELDS).forEach(([f,k])=>$(f).value=s[k]??'');$('pyWho').value=s.who||'both';$('pyShow').checked=s.showIncome!==false;renderPayResult()}
 function nextFriday(){const d=todayD();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));return fd(d)}
 $('payAdd').onclick=()=>{payEditing=null;paySel=null;fillPay({freq:'biweekly',status:'single',state:'MO',next:nextFriday(),showIncome:true,who:(state.people.find(p=>!state.salaries.some(s=>s.who===p.id))||{}).id||'both'});
   $('pyFormTitle').textContent='Add a salary';$('pySave').textContent='Add';$('pyDel').hidden=true;$('pyFormSec').hidden=false;renderPay();$('pyFormSec').scrollIntoView({behavior:'smooth'})};
@@ -605,7 +614,7 @@ $('lnCsv').onclick=()=>{const L=lnLast;if(!L||L.R.err)return;download(`amortizat
 // ---------- home & vehicles (math in assets.js) ----------
 // Each profile: {id,kind home|vehicle|other,name,value,price,bought,who,note,hasLoan,loan{mode current|original,lender,balance,payment,next,amount,term,unit,first,apr,extra},
 //   escrow,tax,ins,pmi,hoa,showBill,showDebt}. Its payment and loan show up on Recurring expenses and Debt paydown without being copied there.
-const A_FIELDS={aKind:'kind',aName:'name',aValue:'value',aPrice:'price',aBought:'bought',aWho:'who',aNote:'note',aTax:'tax',aIns:'ins',aPmi:'pmi',aHoa:'hoa'};
+const A_FIELDS={aKind:'kind',aName:'name',aValue:'value',aPrice:'price',aBought:'bought',aWho:'who',aNote:'note',aTax:'tax',aIns:'ins',aPmi:'pmi',aHoa:'hoa',aAcct:'acct'};
 const AL_FIELDS={aMode:'mode',aLender:'lender',aBal:'balance',aPay:'payment',aNext:'next',aOrig:'amount',aTerm:'term',aUnit:'unit',aFirst:'first',aApr:'apr',aExtra:'extra'};
 const A_CHECKS={aHasLoan:'hasLoan',aEscrow:'escrow',aBill:'showBill',aDebt:'showDebt'};
 let aEditing=null;
@@ -662,9 +671,9 @@ function syncAssetForm(){const kind=$('aKind').value,loan=$('aHasLoan').checked,
   $('aPay').placeholder=mode==='original'?'blank = work it out':'';
   $('aName').placeholder=kind==='home'?'e.g. Our house':kind==='vehicle'?'e.g. 2021 F-150':'e.g. Boat';
   $('aModeHint').textContent=mode==='original'?'Payments dated before today are counted as made at the regular payment. If you have paid extra in the past, use “Current balance” instead.':'Use the balance and next payment date from your latest statement. Each month after that, the payment (plus any extra) is taken off automatically.'}
-function resetAssetForm(){aEditing=null;$('aForm').reset();whoOptions($('aWho'));$('aWho').value='both';$('aHasLoan').checked=true;$('aBill').checked=true;$('aDebt').checked=true;$('aEscrow').checked=true;
+function resetAssetForm(){aEditing=null;$('aForm').reset();whoOptions($('aWho'));setAcct($('aAcct'),'');$('aWho').value='both';$('aHasLoan').checked=true;$('aBill').checked=true;$('aDebt').checked=true;$('aEscrow').checked=true;
   $('aFormTitle').textContent='Add a home or vehicle';$('aSave').textContent='Add';$('aDel').hidden=true;syncAssetForm()}
-function fillAssetForm(a){whoOptions($('aWho'));Object.entries(A_FIELDS).forEach(([f,k])=>$(f).value=a[k]??'');$('aWho').value=a.who||'both';
+function fillAssetForm(a){whoOptions($('aWho'));acctOptions($('aAcct'));Object.entries(A_FIELDS).forEach(([f,k])=>$(f).value=a[k]??'');$('aWho').value=a.who||'both';
   Object.entries(AL_FIELDS).forEach(([f,k])=>$(f).value=(a.loan||{})[k]??'');if(!$('aMode').value)$('aMode').value='current';if(!$('aUnit').value)$('aUnit').value='years';
   Object.entries(A_CHECKS).forEach(([f,k])=>$(f).checked=k==='hasLoan'||k==='escrow'?!!a[k]:a[k]!==false);syncAssetForm()}
 window.openAsset=id=>{const a=state.assets.find(x=>x.id===id);if(!a)return;openAssetId=id;aEditing=id;fillAssetForm(a);
@@ -678,7 +687,7 @@ $('aCancel').onclick=()=>{$('aFormSec').hidden=true;if(!aEditing)openAssetId=nul
 $('aDel').onclick=()=>aEditing&&delAsset(aEditing);
 ['aKind','aHasLoan','aMode','aEscrow'].forEach(id=>$(id).addEventListener('change',syncAssetForm));
 $('aForm').onsubmit=e=>{e.preventDefault();const n=v=>v===''?'':r2(parseFloat(v));
-  const a={id:aEditing||newId('a'),kind:$('aKind').value,name:$('aName').value.trim(),value:n($('aValue').value),price:n($('aPrice').value),bought:$('aBought').value,who:$('aWho').value,note:$('aNote').value.trim(),
+  const a={id:aEditing||newId('a'),kind:$('aKind').value,name:$('aName').value.trim(),value:n($('aValue').value),price:n($('aPrice').value),bought:$('aBought').value,who:$('aWho').value,acct:$('aAcct').value,note:$('aNote').value.trim(),
     tax:n($('aTax').value),ins:n($('aIns').value),pmi:n($('aPmi').value),hoa:n($('aHoa').value),
     loan:{mode:$('aMode').value,lender:$('aLender').value.trim(),balance:n($('aBal').value),payment:n($('aPay').value),next:$('aNext').value,amount:n($('aOrig').value),term:$('aTerm').value===''?'':+$('aTerm').value,unit:$('aUnit').value,first:$('aFirst').value,apr:n($('aApr').value),extra:n($('aExtra').value)}};
   Object.entries(A_CHECKS).forEach(([f,k])=>a[k]=$(f).checked);

@@ -177,6 +177,7 @@
       <form id="pyForm">
         <div class="grid">
           <label>Whose<select id="pyWho"></select></label>
+          <label>Deposited into<select id="pyAcct"></select></label>
           <label>Name<input id="pyLabel" maxlength="60" placeholder="optional, e.g. Day job"></label>
           <label>Yearly salary ($)<input id="pySalary" type="number" step="0.01" min="0" required></label>
           <label>Paid<select id="pyFreq"></select></label>
@@ -217,6 +218,7 @@
         <label>Category<select id="fCat"></select></label>
         <label id="catCustomWrap" hidden>Your own category<input id="fCatCustom" placeholder="e.g. Boat"></label>
         <label>Whose<select id="fWho"></select></label>
+        <label>Paid from / into<select id="fAcct"></select></label>
         <label>How often<select id="fFreq">
           <option value="once">One time</option><option value="weekly">Weekly</option><option value="biweekly">Every 2 weeks</option><option value="semimonthly">Twice a month</option>
           <option value="monthly" selected>Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option></select></label>
@@ -236,8 +238,8 @@
     </section>
     <section>
       <div class="sechead"><h2>Your items <span class="count" id="itemCount"></span></h2>
-        <div class="inline"><select id="whoFilter" aria-label="Whose"></select><select id="filter"><option value="recurring">Recurring</option><option value="all">All</option><option value="income">Income</option><option value="expense">Expenses</option><option value="once">One time</option></select></div></div>
-      <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Category</th><th>Whose</th><th>How often</th><th>Dates</th><th class="num">Amount</th><th class="num">Per month</th><th class="num">Per year</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
+        <div class="inline"><select id="whoFilter" aria-label="Whose"></select><select id="acctFilter" aria-label="Account or card"></select><select id="filter"><option value="recurring">Recurring</option><option value="all">All</option><option value="income">Income</option><option value="expense">Expenses</option><option value="once">One time</option></select></div></div>
+      <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Category</th><th>Whose</th><th>Account</th><th>How often</th><th>Dates</th><th class="num">Amount</th><th class="num">Per month</th><th class="num">Per year</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
       <p class="muted" id="empty">No items yet. Add your income and bills above.</p>
     </section>
     <section id="seasSection" hidden>
@@ -376,6 +378,7 @@
           <label>Purchase price ($)<input id="aPrice" type="number" step="0.01" min="0" placeholder="optional"></label>
           <label>Bought on<input id="aBought" type="date"></label>
           <label>Whose<select id="aWho"></select></label>
+          <label>Payment comes from<select id="aAcct"></select></label>
           <label>Note<input id="aNote" placeholder="optional" maxlength="120"></label>
           <label data-akind="home">HOA per month ($)<input id="aHoa" type="number" step="0.01" min="0" placeholder="optional"></label>
         </div>
