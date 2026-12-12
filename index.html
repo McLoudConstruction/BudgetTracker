@@ -59,15 +59,7 @@
   <!-- DASHBOARD -->
   <main class="page" data-page="dashboard">
     <div class="pagehead"><h1>Dashboard</h1><span class="date" id="today"></span></div>
-    <p class="lede" id="dashLede"></p>
-    <div class="tiles" id="dashTiles"></div>
-    <div class="cols">
-      <section><div class="sechead"><h2>Coming up <span class="count">next 30 days</span></h2><a href="#recurring">Edit items</a></div>
-        <div class="scroll"><table><tbody id="upcoming"></tbody></table></div></section>
-      <section><div class="sechead"><h2>Card payments due</h2><a href="#cards">Open cards</a></div>
-        <div class="scroll"><table><tbody id="cardsDue"></tbody></table></div>
-        <p class="hint">Card payments are not in the projection unless you also add them as recurring expenses.</p></section>
-    </div>
+    <div class="tiles three" id="dashTiles"></div>
   </main>
 
   <!-- PROJECTION (Forecasting) -->
@@ -95,6 +87,8 @@
       <p class="muted" id="blEmpty" hidden>No bills this month.</p>
       <p class="hint">Bills come from Recurring expenses, home and vehicle loans, and credit card minimums (cards with a due day). Ticking a bill does not change your balances or the projection.</p>
     </section>
+    <section><div class="sechead"><h2>Coming up <span class="count">next 30 days, income and bills</span></h2><a href="#recurring">Edit items</a></div>
+      <div class="scroll"><table><tbody id="upcoming"></tbody></table></div></section>
   </main>
 
   <!-- RECURRING -->
@@ -259,6 +253,9 @@
     <div class="pagehead"><h1>Credit cards</h1></div>
     <p class="lede" id="cardLede"></p>
     <div class="tiles" id="cardTiles"></div>
+    <section><div class="sechead"><h2>Card payments due</h2></div>
+      <div class="scroll"><table><tbody id="cardsDue"></tbody></table></div>
+      <p class="hint">Card minimums show on the Bills checklist. They are not in the projection unless you also add them as recurring expenses.</p></section>
     <section>
       <div class="sechead"><h2 id="cFormTitle">Add a card</h2></div>
       <form id="cForm" class="grid">
@@ -467,7 +464,7 @@
     <div class="cols">
       <section>
         <div class="sechead"><h2>Scenarios</h2></div>
-        <form id="wiNew" class="inline" style="margin-bottom:10px"><input id="wiName" maxlength="40" placeholder="e.g. New car" style="flex:1"><button class="primary" type="submit">New scenario</button></form>
+        <form id="wiNew" class="inline" style="margin-bottom:10px"><input id="wiName" maxlength="40" placeholder="e.g. New car" style="flex:1;min-width:0"><button class="primary" type="submit">New scenario</button></form>
         <div class="scroll"><table class="cmp"><tbody id="wiScen"></tbody></table></div>
       </section>
       <section id="wiEdit" hidden>

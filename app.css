@@ -147,3 +147,16 @@ tr.paidrow td{color:var(--mute)}tr.paidrow td b{font-weight:500;text-decoration:
 .subnav a{padding:12px 14px 10px;color:var(--mute);text-decoration:none;font-weight:600;font-size:14px;white-space:nowrap;border-bottom:3px solid transparent;margin-bottom:-1px}
 .subnav a:hover{color:var(--ink)}.subnav a.on{color:var(--ink);border-bottom-color:var(--mint)}
 @media (max-width:860px){.subnav{padding:0 10px}}
+.tiles.three{grid-template-columns:repeat(3,1fr)}
+@media (max-width:860px){.tiles.three{grid-template-columns:repeat(3,1fr)}.tiles.three .tile:nth-child(n){border-top:none;padding:12px 8px}.tiles.three .tile+.tile{border-left:1px solid var(--line)}.tiles.three .val{font-size:17px}.tiles.three .lbl,.tiles.three .sub{font-size:11px}}
+.subnav{overflow-y:hidden;touch-action:pan-x;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+/* phones: use the whole screen width */
+@media (max-width:860px){
+  .topbar,.page{padding-left:12px;padding-right:12px}.page{max-width:none;padding-top:18px}
+  .subnav{padding:0 4px}
+  .scroll{margin-left:-12px;margin-right:-12px;padding-left:4px;padding-right:4px}
+  .lede{max-width:none}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.grid>*{min-width:0}.grid input,.grid select{width:100%;min-width:0}
+  .inline input{min-width:0}
+}
+.cols>*{min-width:0}

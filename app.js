@@ -125,7 +125,7 @@ function nextDue(day){if(!day)return null;const t=todayD();let d=new Date(t.getF
 
 // ---------- render ----------
 // Pages kept in their own files (bills.js, networth.js, whatif.js, invest.js) register a render function in EXTRA_RENDER.
-const EXTRA_RENDER=[],DASH_TILES=[];  // DASH_TILES: functions returning extra Dashboard tiles
+const EXTRA_RENDER=[],DASH_TILES=[];  // DASH_TILES: kept for page files; the Dashboard now shows only income, expenses and net
 function render(){renderAccounts();renderPay();renderDashboard();renderRecurring();renderCards();renderDebts();renderAssets();renderLoan();EXTRA_RENDER.forEach(f=>f())}
 
 function renderDashboard(){
@@ -153,22 +153,8 @@ function renderDashboard(){
     <div><span>Average monthly net</span><strong class="${last.bal-start>=0?'inc':'exp'}">${money((last.bal-start)/H)}</strong></div>`;
   $('pwarn').hidden=!neg;if(neg)$('pwarn').textContent=`Heads up: your balance drops below zero in ${ml(neg.a)}.`;
   $('pchart').innerHTML=chart(P);
-  // tiles + summary line
-  const cardBal=state.cards.reduce((s,c)=>s+(+c.balance||0),0),lim=state.cards.reduce((s,c)=>s+(+c.limit||0),0);
-  const {debts,P:DP}=plans(),cur=DP[curMethod()],debtTot=debts.reduce((s,d)=>s+d.balance,0);
-  $('dashTiles').innerHTML=tile('Monthly income',money(rt.inc),'inc',rt.extraYear?'2 paychecks a month':'recurring')+tile('Monthly expenses',money(rt.exp),'','recurring')+tile('Monthly net',money(rt.net),rt.net>=0?'inc':'exp','income minus expenses')
-    +(state.accounts.length?tile('Spendable cash',money(spendable()),'inc','checking')+tile('Savings',money(protectedTotal()),'',protectedTotal()?'do not touch':'none added'):'')+(()=>{const X=P.slice(0,12).filter(r=>r.mx);return X.length?tile('Extra paychecks',money(X.reduce((s,r)=>s+r.mx,0)),'inc',X.map(r=>r.a.toLocaleDateString(undefined,{month:'short'})).join(', ')+' · next 12 months'):''})()+tile('Next 30 days',money(n30),n30>=0?'inc':'exp',`${up.length} items`)+tile('Total debt',money(debtTot),debtTot?'exp':'',debts.length?(cur.finished?'debt-free '+mName(cur.monthsToPayoff):'not shrinking yet'):'none added')+DASH_TILES.map(f=>f()).join('');
-  let lede=items.length?`You bring in <b>${money(rt.inc)}</b> a month and spend <b>${money(rt.exp)}</b> on recurring bills, ${rt.net>=0?`leaving <b>${money(rt.net)}</b>`:`a shortfall of <b>${money(-rt.net)}</b>`}.`:'Start by adding your income and bills on the Recurring expenses page.';
-  {const X=P.slice(0,12).filter(r=>r.mx);if(X.length)lede+=` That counts 2 paychecks a month; the extra paychecks in ${X.map(r=>ml(r.a)).join(', ')} (<b>${money(X.reduce((s,r)=>s+r.mx,0))}</b>) come on top.`}
-  if(cardBal)lede+=` Your cards carry <b>${money(cardBal)}</b>${lim?` (${pct(cardBal/lim)} of your limits)`:''}.`;
-  if(debts.length&&cur.finished)lede+=` On the ${DebtPlan.STRATEGIES[curMethod()].label.toLowerCase()} plan you are debt-free by <b>${mName(cur.monthsToPayoff)}</b>.`;
-  const seas=state.items.filter(i=>i.freq==='monthly'&&i.monthly&&i.type==='expense'&&(!i.end||pd(i.end)>=today));
-  if(seas.length){const tot=Array.from({length:12},(_,m)=>seas.reduce((s,i)=>s+(+i.monthly[m]||0),0)),hi=tot.indexOf(Math.max(...tot)),lo=tot.indexOf(Math.min(...tot));
-    lede+=` Seasonal bills run from about ${money0(tot[lo])} in ${Season.MONTHS[lo]} to ${money0(tot[hi])} in ${Season.MONTHS[hi]}.`}
-  const own=state.assets.map(a=>({a,S:assetStatus(a)})),val=own.reduce((s,{a})=>s+(+a.value||0),0),owed=own.reduce((s,{S})=>s+(S&&!S.err&&!S.paidOff?S.bal:0),0);
-  if(own.length&&val)lede+=` Your ${own.length>1?'home and vehicles are':'<a href="#assets">'+esc(own[0].a.name)+'</a> is'} worth about <b>${money0(val)}</b>${owed?`, with <b>${money0(owed)}</b> still owed (${money0(val-owed)} equity)`:', all paid off'}.`;
-  if(neg)lede+=` Your balance dips below zero in ${ml(neg.a)}.`;
-  $('dashLede').innerHTML=lede;
+  // Dashboard: just the basic equation, income minus expenses (everything else lives on its own page)
+  $('dashTiles').innerHTML=tile('Monthly income',money(rt.inc),'inc',rt.extraYear?'2 paychecks a month':'recurring')+tile('Monthly expenses',money(rt.exp),'','recurring')+tile('Monthly net',money(rt.net),rt.net>=0?'inc':'exp','income minus expenses');
 }
 // Month-by-month projection from today: income, expenses, extra paychecks and running balance.
 // Used by the Dashboard, What-if scenarios and the long-range forecast (lean: skip the per-month line list).
