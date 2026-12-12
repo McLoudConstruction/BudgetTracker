@@ -45,7 +45,7 @@ function occurrences(it,from,to){
   for(let i=0;;i++){const d=addMonths(start,i*m);if(d>to||(end&&d>end))break;if(ok(d))out.push(d)}
   return out}
 const signed=it=>it.type==='income'?+it.amount:-it.amount;
-const amt=(it,d)=>it.lastDate&&d.getTime()===pd(it.lastDate).getTime()?it.lastAmt:it.pmiEnd&&d>pd(it.pmiEnd)?r2(it.amount-it.pmi):Season.amountOn(it,d);const signedOn=(it,d)=>it.type==='income'?amt(it,d):-amt(it,d);
+const amt=(it,d)=>it.firstDate&&d.getTime()===pd(it.firstDate).getTime()?it.firstAmt:it.lastDate&&d.getTime()===pd(it.lastDate).getTime()?it.lastAmt:it.pmiEnd&&d>pd(it.pmiEnd)?r2(it.amount-it.pmi):Season.amountOn(it,d);const signedOn=(it,d)=>it.type==='income'?amt(it,d):-amt(it,d);
 const CATS={expense:['Housing','Utilities','Groceries','Dining out','Transportation & fuel','Car payment','Insurance','Healthcare','Debt payments','Phone & internet','Subscriptions','Childcare & education','Pets','Entertainment','Personal care','Clothing','Home maintenance','Savings & investing','Gifts & donations','Taxes','Travel','Other'],
   income:['Paycheck','Side income','Business income','Benefits','Interest & dividends','Rental income','Gifts received','Refunds','Other income']};
 const whoName=w=>w==='both'?'Both':(state.people.find(p=>p.id===w)||{}).name||'';
@@ -155,6 +155,14 @@ function renderDashboard(){
   $('pchart').innerHTML=chart(P);
   // Dashboard: just the basic equation, income minus expenses (everything else lives on its own page)
   $('dashTiles').innerHTML=tile('Monthly income',money(rt.inc),'inc',rt.extraYear?'2 paychecks a month':'recurring')+tile('Monthly expenses',money(rt.exp),'','recurring')+tile('Monthly net',money(rt.net),rt.net>=0?'inc':'exp','income minus expenses');
+  // Debt section: total balance falling month by month on the plan picked on Debt paydown (same method and extra per month)
+  {const {debts,P:DP}=plans(),m=curMethod(),cur=DP[m],tot=r2(debts.reduce((x,d)=>x+d.balance,0));$('dashDebt').hidden=!debts.length;
+   if(debts.length){const pts=[{a:monthAt(0),bal:tot},...cur.months.map((r,k)=>({a:monthAt(k+1),bal:r.balance}))];
+    $('ddStats').innerHTML=`<div><span>Total debt today</span><strong class="exp">${money(tot)}</strong></div><div><span>Debt-free</span><strong class="${cur.finished?'inc':'exp'}">${cur.finished?mName(cur.monthsToPayoff):'not on this plan'}</strong> <span>${cur.finished?`${cur.monthsToPayoff} months`:'payments don’t cover the interest'}</span></div>`
+      +`<div><span>Interest still to pay</span><strong>${money(cur.totalInterest)}</strong></div><div><span>Plan</span><strong>${esc(DebtPlan.STRATEGIES[m].label)}</strong> <span>${money(+state.debtExtra||0)} extra a month</span></div>`;
+    const cs=getComputedStyle(document.documentElement);
+    $('ddChart').innerHTML=lineChart({labels:pts.map((r,k)=>r.a.toLocaleDateString(undefined,{month:'short'})+(pts.length>12||r.a.getMonth()===0||k===0?" '"+String(r.a.getFullYear()).slice(2):'')),
+      series:[{name:'Total debt',color:cs.getPropertyValue('--exp').trim(),vals:pts.map(r=>r.bal),width:3}],aria:'Total debt balance over time'})}}
 }
 // Month-by-month projection from today: income, expenses, extra paychecks and running balance.
 // Used by the Dashboard, What-if scenarios and the long-range forecast (lean: skip the per-month line list).
@@ -301,14 +309,24 @@ const FILING={single:'Single',mfj:'Married filing jointly',hoh:'Head of househol
 let paySel=null,payEditing=null;
 const payName=s=>s.label||((whoName(s.who)&&s.who!=='both'?whoName(s.who)+'’s':'My')+' paycheck');
 const payEst=s=>({...Tax.estimate(s),freq:s.freq});
-function salaryItems(){return state.salaries.filter(s=>s.showIncome!==false&&+s.salary>0&&s.next).map(s=>{const e=payEst(s);
-  return{id:'pay:'+s.id,salary:s.id,type:'income',name:payName(s),amount:e.check.net,category:'Paycheck',who:s.who||'',freq:s.freq,date:s.next,end:'',note:`Take-home from ${money0(+s.salary)} a year, ${e.year} tax estimate`}})}
+function salaryItems(){return state.salaries.filter(s=>s.showIncome!==false&&+s.salary>0&&s.next).map(s=>{const e=payEst(s),f=firstCheck(s,e);
+  const it={id:'pay:'+s.id,salary:s.id,type:'income',name:payName(s),amount:e.check.net,category:'Paycheck',who:s.who||'',freq:s.freq,date:s.next,end:'',note:`Take-home from ${money0(+s.salary)} a year, ${e.year} tax estimate`};
+  // New job: no paychecks before the start date, and the first one only pays for the days worked
+  if(f){it.after=s.started;if(f.part<1){it.firstDate=fd(f.date);it.firstAmt=f.net}it.note+=`; job starts ${nice(s.started)}`}
+  return it})}
+// First paycheck of a new job: the first payday on or after the start date, prorated by the share of the pay period worked
+// (or by the weeks of pay the person says it covers). Net pay of a smaller check is estimated by running the tax math on that gross.
+const PERIOD_DAYS={weekly:7,biweekly:14,semimonthly:365/24,monthly:365/12};
+function firstCheck(s,e){if(!s.started||!s.next||!(+s.salary>0))return null;const st=pd(s.started),to=new Date(st.getFullYear(),st.getMonth()+2,st.getDate());
+  const date=occurrences({freq:s.freq,date:s.next},st,to)[0];if(!date)return null;const days=PERIOD_DAYS[s.freq]||14;
+  const part=Math.max(0,Math.min(1,s.firstWeeks!==''&&s.firstWeeks!=null?(+s.firstWeeks*7)/days:Math.round((date-st)/864e5)/days));
+  const ee=part<1?payEst({...s,salary:+s.salary*part}):e;return{date,part,net:part<1?r2(ee.check.net):e.check.net,gross:r2(e.check.gross*part)}}
 $('pyState').innerHTML='<option value="">Choose your state…</option>'+Tax.states().map(x=>`<option value="${x.code}">${esc(x.name)}${x.none?' (no income tax)':''}</option>`).join('');
 $('pyFreq').innerHTML=Object.entries(PAYFREQ).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
 $('pyStatus').innerHTML=Object.entries(FILING).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-const PY_FIELDS={pyWho:'who',pyLabel:'label',pySalary:'salary',pyFreq:'freq',pyNext:'next',pyStatus:'status',pyState:'state',pyK401:'k401Pct',pyHealth:'health',pyKids:'kids',pyOther:'otherDeps',pyLocal:'localPct'};
+const PY_FIELDS={pyWho:'who',pyLabel:'label',pySalary:'salary',pyFreq:'freq',pyNext:'next',pyStatus:'status',pyState:'state',pyK401:'k401Pct',pyHealth:'health',pyKids:'kids',pyOther:'otherDeps',pyLocal:'localPct',pyStarted:'started',pyFirstWeeks:'firstWeeks'};
 function payForm(){const s={id:payEditing||newId('s')};Object.entries(PY_FIELDS).forEach(([f,k])=>s[k]=$(f).value);
-  ['salary','k401Pct','health','localPct'].forEach(k=>s[k]=s[k]===''?'':r2(parseFloat(s[k])||0));['kids','otherDeps'].forEach(k=>s[k]=s[k]===''?'':Math.max(0,parseInt(s[k])||0));
+  ['salary','k401Pct','health','localPct','firstWeeks'].forEach(k=>s[k]=s[k]===''||s[k]==null?'':r2(parseFloat(s[k])||0));['kids','otherDeps'].forEach(k=>s[k]=s[k]===''?'':Math.max(0,parseInt(s[k])||0));
   s.label=s.label.trim();s.showIncome=$('pyShow').checked;return s}
 function payTable(e){const rows=[['Gross pay','gross',''],['401(k) / retirement (pre-tax)','k401','ded'],['Health, dental, vision (pre-tax)','health','ded'],['Federal income tax','fed','tax'],['Social Security (6.2%)','ss','tax'],['Medicare (1.45%)','med','tax'],[e.noStateTax?`${e.stateName} income tax (none)`:`${e.stateName||'State'} income tax`,'state','tax'],['Local tax','local','tax']];
   const bn=BASEMONTH[e.freq],per=k=>e.check[k],mo=k=>bn?e.check[k]*bn:e.year_[k]/12,yr=k=>e.year_[k];
@@ -319,13 +337,13 @@ function renderPayResult(){const s=payForm(),ok=+s.salary>0&&s.state;$('pyResult
   $('pyTable').innerHTML=payTable(e);
   $('pyTiles').innerHTML=tile('Take-home per paycheck',money(e.check.net),'inc',`${PAYFREQ[s.freq]}, ${e.periods} a year`)+tile('Take-home per month',money(payMonth(s,e)),'inc',BASEMONTH[s.freq]?`${BASEMONTH[s.freq]} paychecks · extras on top`:'average')
     +tile('Taxes per year',money(e.year_.taxes),'exp',`${pct(e.effective)} of gross`)+tile('Federal bracket',e.marginalFed+'%','',FILING[e.status].toLowerCase());
-  $('pyExtra').innerHTML=extraHtml(s,e);
+  const f=firstCheck(s,e);$('pyExtra').innerHTML=(f?`<p class="pcprev">New job starting <b>${nice(s.started)}</b>: first paycheck <b>${nice(fd(f.date))}</b>`+(f.part<1?` covers about ${Math.round(f.part*PERIOD_DAYS[s.freq]/7*10)/10} week${f.part*PERIOD_DAYS[s.freq]/7===1?'':'s'} of pay, so take-home is about <b class="inc">${money(f.net)}</b> instead of ${money(e.check.net)}.`:' is a full paycheck.')+` No paychecks are counted before then.</p>`:'')+extraHtml(s,e);
   $('pyNote').innerHTML=`Estimate using ${e.year} federal and ${esc(e.stateName)} tax rules, for a single job with standard deductions. Your actual paycheck depends on your W-4 and employer.`+(e.stateNote?` <b>${esc(e.stateNote)}</b>`:'')}
 // Paydays from the start of this month through the end of next year, counted back and forward from the next payday.
 const payMonth=(s,e)=>BASEMONTH[s.freq]?e.check.net*BASEMONTH[s.freq]:e.year_.net/12;
 function payDays(s){if(!s.next||!['weekly','biweekly'].includes(s.freq))return[];const step=s.freq==='weekly'?7:14,t=todayD(),from=new Date(t.getFullYear(),t.getMonth(),1),to=new Date(t.getFullYear()+1,11,31);
   let d=pd(s.next);while(d>from)d=new Date(d.getFullYear(),d.getMonth(),d.getDate()-step);while(d<from)d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+step);
-  const out=[];for(;d<=to;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+step))out.push(new Date(d));return out}
+  const out=[],st=s.started?pd(s.started):null;for(;d<=to;d=new Date(d.getFullYear(),d.getMonth(),d.getDate()+step))if(!st||d>=st)out.push(new Date(d));return out}
 // Months with an extra paycheck: 3 for every 2 weeks, 5 for weekly.
 function extraMonths(s){const n=s.freq==='weekly'?5:3,by={};payDays(s).forEach(d=>{const k=d.getFullYear()+'-'+d.getMonth();(by[k]=by[k]||[]).push(d)});
   return Object.values(by).filter(a=>a.length>=n)}
