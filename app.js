@@ -162,6 +162,8 @@ function renderDashboard(){
     <div><span>Average monthly net</span><strong class="${last.bal-start>=0?'inc':'exp'}">${money((last.bal-start)/H)}</strong></div>`;
   $('pwarn').hidden=!neg;if(neg)$('pwarn').textContent=`Heads up: your balance drops below zero in ${ml(neg.a)}.`;
   $('pchart').innerHTML=chart(P);
+  // the Coming up and Card payments lists show on the Dashboard and on Bills checklist / Credit cards
+  $('upcomingD').innerHTML=$('upcoming').innerHTML;$('cardsDueD').innerHTML=$('cardsDue').innerHTML;
   // Dashboard: just the basic equation, income minus expenses (everything else lives on its own page)
   $('dashTiles').innerHTML=tile('Monthly income',money(rt.inc),'inc',rt.extraYear?'2 paychecks a month':'recurring')+tile('Monthly expenses',money(rt.exp),'','recurring')+tile('Monthly net',money(rt.net),rt.net>=0?'inc':'exp','income minus expenses');
   // Debt section: total balance falling month by month on the plan picked on Debt paydown (same method and extra per month)
