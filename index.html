@@ -60,6 +60,11 @@
   <main class="page" data-page="dashboard">
     <div class="pagehead"><h1>Dashboard</h1><span class="date" id="today"></span></div>
     <div class="tiles three" id="dashTiles"></div>
+    <section id="dashDebt" hidden>
+      <div class="sechead"><h2>Debt</h2><a href="#debts">Debt paydown</a></div>
+      <div class="minitiles" id="ddStats"></div>
+      <div id="ddChart" class="chart"></div>
+    </section>
   </main>
 
   <!-- PROJECTION (Forecasting) -->
@@ -176,6 +181,8 @@
           <label>Yearly salary ($)<input id="pySalary" type="number" step="0.01" min="0" required></label>
           <label>Paid<select id="pyFreq"></select></label>
           <label>Next payday<input id="pyNext" type="date" required></label>
+          <label>Job start date<input id="pyStarted" type="date"><span class="hint">new job only; leave blank otherwise</span></label>
+          <label>Weeks of pay on first check<input id="pyFirstWeeks" type="number" step="0.5" min="0" max="5" placeholder="worked out from start date"></label>
           <label>Filing status<select id="pyStatus"></select></label>
           <label>State you work in<select id="pyState" required></select></label>
           <label>401(k) / retirement (% of pay)<input id="pyK401" type="number" step="0.1" min="0" max="100" placeholder="optional"></label>
