@@ -3,7 +3,7 @@
 //   {id,kind:'add', type income|expense, name, amount, freq, date, end}     a new income or bill (a raise, a car payment, new rent)
 //   {id,kind:'stop', item, from}                                          an existing item stops from a date (old rent after a move)
 //   {id,kind:'change', item, amount, from}                                an existing item's amount changes from a date (a raise on a paycheck)
-// Scenarios only change a copy of the item list used for the comparison; Recurring expenses and the Dashboard stay as they are.
+// Scenarios only change a copy of the item list used for the comparison; Recurring expenses, the Dashboard and the Projection stay as they are.
 PAGES.push('whatif');
 const WI_COLORS=['#2563eb','#d97706','#7c3aed','#c53030','#0891b2'];
 let wiSel=null;
