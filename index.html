@@ -42,6 +42,7 @@
   <div class="brand"><span class="script">Budget</span><span class="caps">Tracker</span></div>
   <nav id="nav">
     <a href="#dashboard" data-page="dashboard"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Dashboard</a>
+    <a href="#bills" data-page="bills"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 9l2 2 4-4M8 16h8"/></svg>Bills checklist</a>
     <a href="#accounts" data-page="accounts"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>Accounts</a>
     <a href="#pay" data-page="pay"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>Take-home pay</a>
     <a href="#recurring" data-page="recurring"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Recurring expenses</a>
@@ -78,6 +79,20 @@
         <div class="scroll"><table><tbody id="cardsDue"></tbody></table></div>
         <p class="hint">Card payments are not in the projection unless you also add them as recurring expenses.</p></section>
     </div>
+  </main>
+
+  <!-- BILLS CHECKLIST -->
+  <main class="page" data-page="bills" hidden>
+    <div class="pagehead"><h1>Bills checklist</h1>
+      <div class="inline monthnav"><button type="button" id="blPrev" aria-label="Previous month">&lsaquo;</button><b id="blMonth"></b><button type="button" id="blNext" aria-label="Next month">&rsaquo;</button><button type="button" class="link" id="blThis" hidden>This month</button></div></div>
+    <p class="lede" id="blLede"></p>
+    <div class="tiles" id="blTiles"></div>
+    <section>
+      <div class="sechead"><h2>Tick off each bill when it is paid</h2><button type="button" id="blMarkDue" hidden>Mark everything due so far as paid</button></div>
+      <div class="scroll"><table class="bills"><thead><tr><th>Paid</th><th>Due</th><th>Bill</th><th>Whose</th><th class="num">Amount</th><th>Status</th></tr></thead><tbody id="blList"></tbody></table></div>
+      <p class="muted" id="blEmpty" hidden>No bills this month.</p>
+      <p class="hint">Bills come from Recurring expenses, home and vehicle loans, and credit card minimums (cards with a due day). Ticking a bill does not change your balances or the projection.</p>
+    </section>
   </main>
 
   <!-- RECURRING -->
@@ -440,5 +455,7 @@
 </div>
 </div>
 <script src="app.js"></script>
+<script src="charts.js"></script>
+<script src="bills.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 // Budget Tracker app. Data lives in one private row per user in Supabase (owner-only row-level security).
-// Data shape: {accounts[], startBal (kept = spendable total, for older copies), items[], cards[], debts[], assets[], debtExtra, debtMethod, debtOrder[], consol{}}
+// Data shape: {accounts[], startBal (kept = spendable total, for older copies), items[], cards[], debts[], assets[], debtExtra, debtMethod, debtOrder[], consol{},
+//   paid[] (bills ticked off, bills.js), nwSnaps[] (monthly net worth, networth.js), invest[] + retire{} (invest.js), scenarios[] (what-ifs, whatif.js)}
 // Home and vehicle loans (assets[]) are not copied into items[] or debts[]: they are added on the fly by allItems() and allDebts().
 const $=id=>document.getElementById(id);
 const FREQ={once:'One time',weekly:'Weekly',biweekly:'Every 2 weeks',semimonthly:'Twice a month',monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'};
@@ -10,15 +11,15 @@ const SB_URL='https://eypznikqznggqsydfckn.supabase.co',SB_KEY='sb_publishable_t
 // Read invite / password-reset links before the Supabase client consumes the URL
 const URLF=(()=>{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));return{welcome:q.has('welcome'),type:h.get('type'),err:h.get('error_description')||q.get('error_description')}})();
 const sb=supabase.createClient(SB_URL,SB_KEY);
-function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],accounts:[],salaries:[],startBal:0,cards:[],debts:[],assets:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22}}}
+function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],accounts:[],salaries:[],startBal:0,cards:[],debts:[],assets:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22},paid:[],nwSnaps:[],invest:[],retire:{},scenarios:[]}}
 function normalize(d){const had=d&&Array.isArray(d.accounts);const s={...blank(),...(d||{})};
-  // older data had one 'starting balance': it becomes a checking account the first time['items','cards','debts','assets','accounts','salaries','debtOrder'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});
-  if(!had&&+s.startBal)s.accounts=[{id:'acct1',name:'Checking',type:'checking',balance:+s.startBal,asOf:'',who:'both',note:'From your old starting balance',protect:false}];if(!Array.isArray(s.people)||!s.people.length)s.people=blank().people;s.consol={...blank().consol,...(s.consol||{})};if(!Array.isArray(s.consol.ids))s.consol.ids=[];return s}
+  // older data had one 'starting balance': it becomes a checking account the first time['items','cards','debts','assets','accounts','salaries','debtOrder','paid','nwSnaps','invest','scenarios'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});
+  if(!had&&+s.startBal)s.accounts=[{id:'acct1',name:'Checking',type:'checking',balance:+s.startBal,asOf:'',who:'both',note:'From your old starting balance',protect:false}];if(!Array.isArray(s.people)||!s.people.length)s.people=blank().people;s.consol={...blank().consol,...(s.consol||{})};if(!Array.isArray(s.consol.ids))s.consol.ids=[];if(!s.retire||typeof s.retire!=='object')s.retire={};return s}
 let state=blank(),editing=null,editingCard=null,editingDebt=null,openAssetId=null;
 // Savings are "do not touch": only accounts without that flag count as money you can spend
 const spendable=()=>state.accounts.filter(a=>!a.protect).reduce((s,a)=>s+(+a.balance||0),0);
 const protectedTotal=()=>state.accounts.filter(a=>a.protect).reduce((s,a)=>s+(+a.balance||0),0);
-function save(){state.startBal=r2(spendable());render();writeCloud()}
+function save(){state.startBal=r2(spendable());if(typeof snapNetWorth==='function')snapNetWorth();render();writeCloud()}
 const money=n=>(n<0?'-':'')+'$'+Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
 const money0=n=>(n<0?'-':'')+'$'+Math.abs(Math.round(n)).toLocaleString();
 const pct=n=>(Math.round(n*1000)/10)+'%';
@@ -72,7 +73,7 @@ document.querySelectorAll('#appView input:not([type=password]):not([type=checkbo
   if(!el.name)el.name='bt_field_'+(el.id||i)});
 
 // ---------- pages ----------
-const PAGES=['dashboard','accounts','pay','recurring','cards','debts','assets','loans','data','settings'];
+const PAGES=['dashboard','accounts','pay','recurring','cards','debts','assets','loans','data','settings'];  // pages in their own files add themselves
 function route(){const p=PAGES.includes(location.hash.slice(1))?location.hash.slice(1):'dashboard';
   document.querySelectorAll('main.page').forEach(m=>m.hidden=m.dataset.page!==p);
   document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.page===p));
@@ -92,7 +93,7 @@ function assetItems(){const out=[];
       pmi:S.pmiMonths?S.pmi:0,pmiEnd:S.pmiMonths&&S.pmiMonths<S.months?fd(S.pmiEnd):'',note:`${S.apr}% ${loanWord(a)}, ${S.months} payments left`+(S.escrowMo||S.pmiMonths?', with '+[S.escrowMo?'escrow':'',S.pmiMonths?'PMI':''].filter(Boolean).join(' + '):'')});
     if(a.kind==='home'&&+a.hoa>0){const n=S&&!S.err&&!S.paidOff?S.next:monthAt(1);out.push({id:'asset-hoa:'+a.id,asset:a.id,type:'expense',name:a.name+' HOA',amount:r2(+a.hoa),category:'Housing',who,freq:'monthly',date:fd(n),end:'',note:'HOA dues'})}});
   return out}
-const allItems=()=>state.items.concat(assetItems(),salaryItems());
+const allItems=()=>state.items.concat(assetItems(),salaryItems(),typeof investItems==='function'?investItems():[]);
 function recurringTotals(){const t=todayD();let inc=0,exp=0,incYear=0,extraYear=0;const cats={};
   allItems().filter(i=>i.freq!=='once'&&(!i.end||pd(i.end)>=t)).forEach(i=>{const v=pm(i);if(i.type==='income'){inc+=v;incYear+=py(i);if(baseN(i))extraYear+=py(i)-v*12}else{exp+=v;const c=i.category||'Uncategorized';cats[c]=(cats[c]||0)+v}});
   return{inc,exp,net:inc-exp,cats,incYear,extraYear}}
@@ -113,7 +114,9 @@ function nextDue(day){if(!day)return null;const t=todayD();let d=new Date(t.getF
   if(d<t)d=new Date(t.getFullYear(),t.getMonth()+1,Math.min(day,new Date(t.getFullYear(),t.getMonth()+2,0).getDate()));return d}
 
 // ---------- render ----------
-function render(){renderAccounts();renderPay();renderDashboard();renderRecurring();renderCards();renderDebts();renderAssets();renderLoan()}
+// Pages kept in their own files (bills.js, networth.js, whatif.js, invest.js) register a render function in EXTRA_RENDER.
+const EXTRA_RENDER=[],DASH_TILES=[];  // DASH_TILES: functions returning extra Dashboard tiles
+function render(){renderAccounts();renderPay();renderDashboard();renderRecurring();renderCards();renderDebts();renderAssets();renderLoan();EXTRA_RENDER.forEach(f=>f())}
 
 function renderDashboard(){
   const today=todayD(),rt=recurringTotals();
@@ -130,13 +133,7 @@ function renderDashboard(){
   // projection, starting today (earlier items this month are assumed to be in the starting balance)
   const start=r2(spendable()),nSp=state.accounts.filter(a=>!a.protect).length;
   $('startNote').innerHTML=state.accounts.length?`Starts from <b>${money(start)}</b> in ${nSp} spendable account${nSp===1?'':'s'}${protectedTotal()?`, not counting ${money(protectedTotal())} in do-not-touch savings`:''}. <a href="#accounts">Update balances</a>`:'Starts from $0. <a href="#accounts">Add your checking account</a> to start from your real balance.';
-  let bal=start;const H=+$('horizon').value,P=[];
-  for(let k=0;k<H;k++){const a=new Date(today.getFullYear(),today.getMonth()+k,1),b=new Date(today.getFullYear(),today.getMonth()+k+1,0);
-    const from=k===0?today:a;let mi=0,me=0,mx=0;const lines=[];
-    items.forEach(i=>{const n=baseN(i),xs=n?occurrences(i,a,b).slice(n).map(d=>d.getTime()):[];
-      occurrences(i,from,b).forEach(d=>{const extra=xs.includes(d.getTime());lines.push({d,i,extra});if(i.type==='income'){mi+=amt(i,d);if(extra)mx+=amt(i,d)}else me+=amt(i,d)})});
-    lines.sort((x,y)=>x.d-y.d);mi=r2(mi);me=r2(me);mx=r2(mx);bal=r2(bal+mi-me);
-    P.push({a,mi,me,mx,net:mi-me,bal,lines})}
+  const H=+$('horizon').value,P=projectMonths(items,start,H);
   $('proj').innerHTML=P.map((r,k)=>`<tr class="mrow" onclick="this.classList.toggle('open');this.nextElementSibling.hidden=!this.nextElementSibling.hidden"><td>${r.a.toLocaleDateString(undefined,{month:'long',year:'numeric'})}${k===0?' <span class="pill">from today</span>':''}</td><td class="num inc">${money(r.mi)}${r.mx?`<div class="sub2 xtra">incl. ${money(r.mx)} extra paycheck</div>`:''}</td><td class="num">${money(r.me)}</td><td class="num ${r.net>=0?'inc':'exp'}">${money(r.net)}</td><td class="num ${r.bal>=0?'':'exp'}">${money(r.bal)}</td></tr>
     <tr class="detail" hidden><td colspan="5">${r.lines.length?'<ul>'+r.lines.map(({d,i,extra})=>`<li>${d.toLocaleDateString(undefined,{month:'short',day:'numeric'})} ${esc(i.name)}${extra?' <span class="pill xpill">extra paycheck</span>':''} <span class="${i.type==='income'?'inc':'exp'}">${money(signedOn(i,d))}</span></li>`).join('')+'</ul>':'<span class="muted">Nothing scheduled.</span>'}</td></tr>`).join('')
     +`<tr class="total"><th>Total</th><th class="num">${money(P.reduce((s,r)=>s+r.mi,0))}</th><th class="num">${money(P.reduce((s,r)=>s+r.me,0))}</th><th class="num">${money(P.reduce((s,r)=>s+r.net,0))}</th><th class="num">${money(P[P.length-1].bal)}</th></tr>`;
@@ -150,7 +147,7 @@ function renderDashboard(){
   const cardBal=state.cards.reduce((s,c)=>s+(+c.balance||0),0),lim=state.cards.reduce((s,c)=>s+(+c.limit||0),0);
   const {debts,P:DP}=plans(),cur=DP[curMethod()],debtTot=debts.reduce((s,d)=>s+d.balance,0);
   $('dashTiles').innerHTML=tile('Monthly income',money(rt.inc),'inc',rt.extraYear?'2 paychecks a month':'recurring')+tile('Monthly expenses',money(rt.exp),'','recurring')+tile('Monthly net',money(rt.net),rt.net>=0?'inc':'exp','income minus expenses')
-    +(state.accounts.length?tile('Spendable cash',money(spendable()),'inc','checking')+tile('Savings',money(protectedTotal()),'',protectedTotal()?'do not touch':'none added'):'')+(()=>{const X=P.slice(0,12).filter(r=>r.mx);return X.length?tile('Extra paychecks',money(X.reduce((s,r)=>s+r.mx,0)),'inc',X.map(r=>r.a.toLocaleDateString(undefined,{month:'short'})).join(', ')+' · next 12 months'):''})()+tile('Next 30 days',money(n30),n30>=0?'inc':'exp',`${up.length} items`)+tile('Total debt',money(debtTot),debtTot?'exp':'',debts.length?(cur.finished?'debt-free '+mName(cur.monthsToPayoff):'not shrinking yet'):'none added');
+    +(state.accounts.length?tile('Spendable cash',money(spendable()),'inc','checking')+tile('Savings',money(protectedTotal()),'',protectedTotal()?'do not touch':'none added'):'')+(()=>{const X=P.slice(0,12).filter(r=>r.mx);return X.length?tile('Extra paychecks',money(X.reduce((s,r)=>s+r.mx,0)),'inc',X.map(r=>r.a.toLocaleDateString(undefined,{month:'short'})).join(', ')+' · next 12 months'):''})()+tile('Next 30 days',money(n30),n30>=0?'inc':'exp',`${up.length} items`)+tile('Total debt',money(debtTot),debtTot?'exp':'',debts.length?(cur.finished?'debt-free '+mName(cur.monthsToPayoff):'not shrinking yet'):'none added')+DASH_TILES.map(f=>f()).join('');
   let lede=items.length?`You bring in <b>${money(rt.inc)}</b> a month and spend <b>${money(rt.exp)}</b> on recurring bills, ${rt.net>=0?`leaving <b>${money(rt.net)}</b>`:`a shortfall of <b>${money(-rt.net)}</b>`}.`:'Start by adding your income and bills on the Recurring expenses page.';
   {const X=P.slice(0,12).filter(r=>r.mx);if(X.length)lede+=` That counts 2 paychecks a month; the extra paychecks in ${X.map(r=>ml(r.a)).join(', ')} (<b>${money(X.reduce((s,r)=>s+r.mx,0))}</b>) come on top.`}
   if(cardBal)lede+=` Your cards carry <b>${money(cardBal)}</b>${lim?` (${pct(cardBal/lim)} of your limits)`:''}.`;
@@ -163,6 +160,18 @@ function renderDashboard(){
   if(neg)lede+=` Your balance dips below zero in ${ml(neg.a)}.`;
   $('dashLede').innerHTML=lede;
 }
+// Month-by-month projection from today: income, expenses, extra paychecks and running balance.
+// Used by the Dashboard, What-if scenarios and the long-range forecast (lean: skip the per-month line list).
+// An item may carry `after` (YYYY-MM-DD): occurrences before it are skipped (used by what-if amount changes).
+const occ=(i,from,to)=>{const o=occurrences(i,from,to);return i.after?o.filter(d=>d>=pd(i.after)):o};
+function projectMonths(items,start,H,lean){const today=todayD();let bal=r2(start);const P=[];
+  for(let k=0;k<H;k++){const a=new Date(today.getFullYear(),today.getMonth()+k,1),b=new Date(today.getFullYear(),today.getMonth()+k+1,0);
+    const from=k===0?today:a;let mi=0,me=0,mx=0;const lines=[];
+    items.forEach(i=>{const n=baseN(i),xs=n?occ(i,a,b).slice(n).map(d=>d.getTime()):[];
+      occ(i,from,b).forEach(d=>{const extra=xs.includes(d.getTime());if(!lean)lines.push({d,i,extra});if(i.type==='income'){mi+=amt(i,d);if(extra)mx+=amt(i,d)}else me+=amt(i,d)})});
+    lines.sort((x,y)=>x.d-y.d);mi=r2(mi);me=r2(me);mx=r2(mx);bal=r2(bal+mi-me);
+    P.push({a,mi,me,mx,net:mi-me,bal,lines})}
+  return P}
 // Bars for monthly income and expenses, line for running balance
 function chart(P){
   const W=900,Hh=280,L=70,R=12,T=12,B=46,iw=W-L-R,ih=Hh-T-B,cs=getComputedStyle(document.documentElement);
@@ -194,11 +203,11 @@ function renderRecurring(){
   const items=all.filter(i=>f==='all'||i.type===f||(f==='once'&&i.freq==='once')||(f==='recurring'&&i.freq!=='once')).filter(i=>wf==='all'||(i.who||'')===wf)
     .sort((a,b)=>a.type.localeCompare(b.type)||pm(b)-pm(a)||a.date.localeCompare(b.date));
   $('itemCount').textContent=items.length;
-  $('list').innerHTML=items.map(i=>`<tr class="${i.end&&pd(i.end)<today?'ended':''}"><td>${esc(i.name)}${i.asset||i.salary?' <span class="pill gold">linked</span>':''}${i.note?`<div class="sub2">${esc(i.note)}</div>`:''}</td>
+  $('list').innerHTML=items.map(i=>`<tr class="${i.end&&pd(i.end)<today?'ended':''}"><td>${esc(i.name)}${i.asset||i.salary||i.invest?' <span class="pill gold">linked</span>':''}${i.note?`<div class="sub2">${esc(i.note)}</div>`:''}</td>
     <td class="${i.type==='income'?'inc':'exp'}">${i.type==='income'?'Income':'Expense'}</td><td>${esc(i.category)}</td><td>${esc(whoName(i.who))||'<span class="sub2">—</span>'}</td><td>${FREQ[i.freq]}${i.monthly&&i.freq==='monthly'?' <span class="pill gold">seasonal</span>':''}</td>
     <td>${i.freq==='once'?nice(i.date):'from '+nice(i.date)+(i.end?' to '+nice(i.end):'')}</td>
     <td class="num ${i.type==='income'?'inc':'exp'}">${i.monthly&&i.freq==='monthly'?`${money(Math.min(...i.monthly))}–${money(Math.max(...i.monthly))}<div class="sub2">varies by season</div>`:money(+i.amount)}</td><td class="num">${i.freq==='once'?'—':money(pm(i))}</td><td class="num">${i.freq==='once'?'—':money(py(i))}</td>
-    <td>${i.salary?`<button class="link" onclick="openSalary('${i.salary}')">Edit salary</button>`:i.asset?`<button class="link" onclick="openAsset('${i.asset}')">Edit in profile</button>`:`<button class="link" onclick="edit('${i.id}')">Edit</button><button class="link" onclick="dup('${i.id}')">Copy</button><button class="link" onclick="del('${i.id}')">Delete</button>`}</td></tr>`).join('');
+    <td>${i.invest?`<button class="link" onclick="openInvest('${i.invest}')">Edit account</button>`:i.salary?`<button class="link" onclick="openSalary('${i.salary}')">Edit salary</button>`:i.asset?`<button class="link" onclick="openAsset('${i.asset}')">Edit in profile</button>`:`<button class="link" onclick="edit('${i.id}')">Edit</button><button class="link" onclick="dup('${i.id}')">Copy</button><button class="link" onclick="del('${i.id}')">Delete</button>`}</td></tr>`).join('');
   $('empty').hidden=items.length>0;$('empty').textContent=all.length?'Nothing matches this filter.':'No items yet. Add your income and bills above.';
   renderSeasonal(rec);
   const P=state.people,n=P.length,by=Object.fromEntries(P.map(p=>[p.id,{own:0,shared:0,inc:0}]));let unset=0,unsetInc=0;
@@ -674,7 +683,7 @@ $('csvDebtBtn').onclick=()=>download(`budget-debts-${fd(new Date())}.csv`,['Kind
   ...state.debts.map(d=>['Loan / other',d.name,'',d.balance,'',d.apr,d.min,'','','','',''].map(q).join(',')),
   ...allDebts().filter(d=>d.asset).map(d=>[d.kind,d.name,'',d.balance,'',d.apr,d.min,'','','','',''].map(q).join(','))].join('\n'),'text/csv');
 $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items))throw 0;
-  const keep=['salaries','accounts','cards','debts','assets','debtExtra','debtMethod','debtOrder','consol'].filter(k=>!(k in d));
+  const keep=['salaries','accounts','cards','debts','assets','debtExtra','debtMethod','debtOrder','consol','paid','nwSnaps','invest','retire','scenarios'].filter(k=>!(k in d));
   if(confirm(`Replace your current ${state.items.length} items with ${d.items.length} items from this backup?`+(keep.includes('cards')?' Your cards and debts stay as they are.':` This also replaces your cards (${(d.cards||[]).length}) and other debts (${(d.debts||[]).length}).`))){
     const next=normalize(d);keep.forEach(k=>next[k]=state[k]);state=next;save()}}catch(_){alert('That file is not a budget backup.')}e.target.value=''};
 
@@ -714,7 +723,7 @@ async function loadCloud(){setStatus('Loading your budget…');
   let data,error;try{await loadHousehold();({data,error}=await sb.from('budgets').select('data,updated_at').eq('user_id',owner).maybeSingle())}catch(e){error=e}
   if(error){setStatus(`Could not load your budget (${esc(error.message)}). <button class="primary" onclick="location.reload()">Reload</button>`,true);return false}
   state=normalize(data?data.data:null);base=data?clone(data.data):null;baseAt=data?data.updated_at:null;
-  resetForm();resetAcctForm();render();renderPeople();
+  resetForm();resetAcctForm();if(typeof snapNetWorth==="function"&&snapNetWorth())writeCloud();render();renderPeople();
   setStatus(state.items.length||state.cards.length?'Loaded · saves automatically to your account':'Welcome! Add items under Recurring expenses, or restore a file under Import / export.',!state.items.length&&!state.cards.length);
   return true}
 // ---------- who can use this budget (Settings) ----------
@@ -765,4 +774,4 @@ async function start(){resetForm();const{data:{session}}=await sb.auth.getSessio
   if(session&&(URLF.welcome||URLF.type==='invite'||URLF.type==='recovery'))return askPassword(session);
   if(session)return enter(session);show('auth');
   if(URLF.err||URLF.welcome){$('lErr').textContent='That link has expired or was already used. Ask for a new one, or use "Forgot your password?".';history.replaceState(null,'',location.pathname)}}
-start();
+window.addEventListener("DOMContentLoaded",start);  // after every page script (bills.js etc.) has loaded
