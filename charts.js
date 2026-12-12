@@ -3,12 +3,14 @@
 function lineChart(o){
   const W=900,Hh=290,L=70,R=14,T=12,B=50,iw=W-L-R,ih=Hh-T-B,n=o.labels.length,bars=o.bars||[];
   const v=[0,...o.series.flatMap(s=>s.vals),...bars.flatMap(b=>b.vals)].filter(x=>x!=null&&isFinite(x));
-  let mx=Math.max(...v),mn=Math.min(...v);if(mx===mn)mx=mn+1;const pad=(mx-mn)*.04;mx+=pad;if(mn<0)mn-=pad;
+  let mx=Math.max(...v),mn=Math.min(...v);if(mx===mn)mx=mn+1;
+  // round the axis to a nice step (1, 2 or 5 x 10^n) so zero and round numbers get gridlines
+  const raw=(mx-mn)/4,mag=Math.pow(10,Math.floor(Math.log10(raw))),step=[1,2,5,10].map(f=>f*mag).find(x=>x>=raw);mn=Math.floor(mn/step)*step;mx=Math.ceil(mx/step)*step;const ticks=Math.round((mx-mn)/step);
   const y=x=>T+ih-(x-mn)/(mx-mn)*ih,bw=iw/Math.max(1,n),cx=k=>L+bw*k+bw/2,bwid=Math.max(2,Math.min(26,bw*.7/Math.max(1,bars.length)));
   const short=x=>{const a=Math.abs(x);return(x<0?'-':'')+'$'+(a>=1e6?(a/1e6).toFixed(a>=1e7?0:1)+'M':a>=1e3?(a/1e3).toFixed(a>=1e4?0:1)+'k':Math.round(a))};
   const esc_=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc_(o.aria||'Chart')}" style="stroke:none">`;
-  for(let g=0;g<=4;g++){const t=mn+(mx-mn)*g/4;s+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-8}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${short(t)}</text>`}
+  for(let g=0;g<=ticks;g++){const t=mn+step*g;s+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="currentColor" stroke-opacity=".1"/><text x="${L-8}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="currentColor" fill-opacity=".6">${short(t)}</text>`}
   if(mn<0)s+=`<line x1="${L}" x2="${W-R}" y1="${y(0)}" y2="${y(0)}" stroke="currentColor" stroke-opacity=".45"/>`;
   const every=Math.ceil(n/12);
   o.labels.forEach((l,k)=>{if(k%every===0||k===n-1&&n<=12)s+=`<text x="${cx(k)}" y="${Hh-B+16}" text-anchor="middle" font-size="11" fill="currentColor" fill-opacity=".6">${esc_(l)}</text>`});
