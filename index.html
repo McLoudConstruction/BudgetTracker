@@ -103,6 +103,19 @@
     <p class="lede" id="acLede"></p>
     <div class="tiles" id="acTiles"></div>
     <section>
+      <div class="sechead"><h2>Payday balance check</h2></div>
+      <p class="hint" style="margin-top:0">On payday, type the balance your bank shows for your spending money. You'll see if you're ahead of or behind the plan. No statements, just one number. <span id="pcNext"></span></p>
+      <form id="pcForm" class="grid">
+        <label>Date<input id="pcDate" type="date" required></label>
+        <label>Real balance today ($)<input id="pcBal" type="number" step="0.01" required placeholder="what the bank shows"></label>
+        <label class="check" id="pcUpdWrap"><span><input type="checkbox" id="pcUpd" checked> Also update <span id="pcUpdName"></span></span><span class="hint">so the projection starts from your real balance</span></label>
+        <div class="btns"><button class="primary" type="submit">Save check</button></div>
+      </form>
+      <p id="pcPreview" class="pcprev"></p>
+      <div id="pcHist" hidden><h3>Past checks</h3><p class="hint" id="pcSum"></p>
+        <div class="scroll"><table><thead><tr><th>Date</th><th class="num">Plan expected</th><th class="num">Real balance</th><th class="num">Difference</th><th></th></tr></thead><tbody id="pcList"></tbody></table></div></div>
+    </section>
+    <section>
       <div class="sechead"><h2 id="acFormTitle">Add an account</h2></div>
       <form id="acForm" class="grid">
         <label>Account name<input id="acName" required maxlength="60" placeholder="e.g. Joint checking"></label>
@@ -485,5 +498,6 @@
 <script src="charts.js"></script>
 <script src="bills.js"></script>
 <script src="networth.js"></script>
+<script src="payday.js"></script>
 </body>
 </html>

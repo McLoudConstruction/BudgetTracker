@@ -1,6 +1,6 @@
 // Budget Tracker app. Data lives in one private row per user in Supabase (owner-only row-level security).
 // Data shape: {accounts[], startBal (kept = spendable total, for older copies), items[], cards[], debts[], assets[], debtExtra, debtMethod, debtOrder[], consol{},
-//   paid[] (bills ticked off, bills.js), nwSnaps[] (monthly net worth, networth.js), invest[] + retire{} (invest.js), scenarios[] (what-ifs, whatif.js)}
+//   paid[] (bills ticked off, bills.js), checks[] (payday balance checks, payday.js), nwSnaps[] (monthly net worth, networth.js), invest[] + retire{} (invest.js), scenarios[] (what-ifs, whatif.js)}
 // Home and vehicle loans (assets[]) are not copied into items[] or debts[]: they are added on the fly by allItems() and allDebts().
 const $=id=>document.getElementById(id);
 const FREQ={once:'One time',weekly:'Weekly',biweekly:'Every 2 weeks',semimonthly:'Twice a month',monthly:'Monthly',quarterly:'Quarterly',yearly:'Yearly'};
@@ -11,9 +11,9 @@ const SB_URL='https://eypznikqznggqsydfckn.supabase.co',SB_KEY='sb_publishable_t
 // Read invite / password-reset links before the Supabase client consumes the URL
 const URLF=(()=>{const q=new URLSearchParams(location.search),h=new URLSearchParams(location.hash.slice(1));return{welcome:q.has('welcome'),type:h.get('type'),err:h.get('error_description')||q.get('error_description')}})();
 const sb=supabase.createClient(SB_URL,SB_KEY);
-function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],accounts:[],salaries:[],startBal:0,cards:[],debts:[],assets:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22},paid:[],nwSnaps:[],invest:[],retire:{},scenarios:[]}}
+function blank(){return{people:[{id:'p1',name:'Person 1'},{id:'p2',name:'Person 2'}],items:[],accounts:[],salaries:[],startBal:0,cards:[],debts:[],assets:[],debtExtra:0,debtMethod:'snowball',debtOrder:[],consol:{ids:[],fee:3,introApr:0,introMonths:15,apr:22},paid:[],checks:[],nwSnaps:[],invest:[],retire:{},scenarios:[]}}
 function normalize(d){const had=d&&Array.isArray(d.accounts);const s={...blank(),...(d||{})};
-  // older data had one 'starting balance': it becomes a checking account the first time['items','cards','debts','assets','accounts','salaries','debtOrder','paid','nwSnaps','invest','scenarios'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});
+  // older data had one 'starting balance': it becomes a checking account the first time['items','cards','debts','assets','accounts','salaries','debtOrder','paid','checks','nwSnaps','invest','scenarios'].forEach(k=>{if(!Array.isArray(s[k]))s[k]=[]});
   if(!had&&+s.startBal)s.accounts=[{id:'acct1',name:'Checking',type:'checking',balance:+s.startBal,asOf:'',who:'both',note:'From your old starting balance',protect:false}];if(!Array.isArray(s.people)||!s.people.length)s.people=blank().people;s.consol={...blank().consol,...(s.consol||{})};if(!Array.isArray(s.consol.ids))s.consol.ids=[];if(!s.retire||typeof s.retire!=='object')s.retire={};return s}
 let state=blank(),editing=null,editingCard=null,editingDebt=null,openAssetId=null;
 // Savings are "do not touch": only accounts without that flag count as money you can spend
@@ -683,7 +683,7 @@ $('csvDebtBtn').onclick=()=>download(`budget-debts-${fd(new Date())}.csv`,['Kind
   ...state.debts.map(d=>['Loan / other',d.name,'',d.balance,'',d.apr,d.min,'','','','',''].map(q).join(',')),
   ...allDebts().filter(d=>d.asset).map(d=>[d.kind,d.name,'',d.balance,'',d.apr,d.min,'','','','',''].map(q).join(','))].join('\n'),'text/csv');
 $('importFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const d=JSON.parse(await f.text());if(!Array.isArray(d.items))throw 0;
-  const keep=['salaries','accounts','cards','debts','assets','debtExtra','debtMethod','debtOrder','consol','paid','nwSnaps','invest','retire','scenarios'].filter(k=>!(k in d));
+  const keep=['salaries','accounts','cards','debts','assets','debtExtra','debtMethod','debtOrder','consol','paid','checks','nwSnaps','invest','retire','scenarios'].filter(k=>!(k in d));
   if(confirm(`Replace your current ${state.items.length} items with ${d.items.length} items from this backup?`+(keep.includes('cards')?' Your cards and debts stay as they are.':` This also replaces your cards (${(d.cards||[]).length}) and other debts (${(d.debts||[]).length}).`))){
     const next=normalize(d);keep.forEach(k=>next[k]=state[k]);state=next;save()}}catch(_){alert('That file is not a budget backup.')}e.target.value=''};
 
