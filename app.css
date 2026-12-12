@@ -139,3 +139,4 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 table.bills td.ck{width:48px}table.bills input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc);cursor:pointer}
 tr.paidrow td{color:var(--mute)}tr.paidrow td b{font-weight:500;text-decoration:line-through;text-decoration-color:#0003}
 .pill.late{border-color:var(--exp);color:var(--exp);background:var(--warnbg)}
+.pcprev{font-size:15px;margin:10px 0 0}
