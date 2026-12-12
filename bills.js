@@ -5,7 +5,7 @@
 PAGES.push('bills');
 let billMonth=0; // months from this month
 function billsFor(k){const a=monthAt(k),b=new Date(a.getFullYear(),a.getMonth()+1,0),out=[];
-  allItems().filter(i=>i.type==='expense').forEach(i=>occ(i,a,b).forEach(d=>out.push({key:i.id+'@'+fd(d),d,name:i.name,cat:i.category||'',who:i.who,amt:r2(amt(i,d)),src:i})));
+  allItems().filter(i=>i.type==='expense').forEach(i=>occ(i,a,b).forEach(d=>out.push({key:i.id+'@'+fd(d),d,name:i.name,cat:[i.category,acctName(i.acct)].filter(Boolean).join(' · '),who:i.who,amt:r2(amt(i,d)),src:i})));
   state.cards.filter(c=>c.dueDay&&+c.balance>0&&+c.min>0).forEach(c=>{const d=new Date(a.getFullYear(),a.getMonth(),Math.min(+c.dueDay,b.getDate()));
     // skip a card already listed as a recurring expense with the same name
     if(out.some(x=>x.name.toLowerCase()===c.name.toLowerCase()))return;
