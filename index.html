@@ -60,6 +60,12 @@
   <main class="page" data-page="dashboard">
     <div class="pagehead"><h1>Dashboard</h1><span class="date" id="today"></span></div>
     <div class="tiles three" id="dashTiles"></div>
+    <div class="cols">
+      <section><div class="sechead"><h2>Coming up <span class="count">next 30 days</span></h2><a href="#recurring">Edit items</a></div>
+        <div class="scroll"><table><tbody id="upcomingD"></tbody></table></div></section>
+      <section><div class="sechead"><h2>Card payments due</h2><a href="#cards">Open cards</a></div>
+        <div class="scroll"><table><tbody id="cardsDueD"></tbody></table></div></section>
+    </div>
     <section id="dashDebt" hidden>
       <div class="sechead"><h2>Debt</h2><a href="#debts">Debt paydown</a></div>
       <div class="minitiles" id="ddStats"></div>
