@@ -51,6 +51,7 @@
     <a href="#debts" data-page="debts"><svg viewBox="0 0 24 24"><path d="M3 6l7 7 4-4 7 7"/><path d="M21 10v6h-6"/></svg>Debt paydown</a>
     <a href="#assets" data-page="assets"><svg viewBox="0 0 24 24"><path d="M3 11l5-4 5 4"/><path d="M4.5 10v6h7v-6"/><path d="M13 17h8v-3l-2-3h-4l-2 3z"/><circle cx="15.5" cy="18" r="1.3"/><circle cx="19" cy="18" r="1.3"/></svg>Home &amp; vehicles</a>
     <a href="#retire" data-page="retire"><svg viewBox="0 0 24 24"><path d="M12 22V12"/><path d="M12 12c0-4 3-7 8-7 0 4-3 7-8 7z"/><path d="M12 15c0-3-2.5-5.5-7-5.5 0 3 2.5 5.5 7 5.5z"/></svg>Retirement &amp; investing</a>
+    <a href="#whatif" data-page="whatif"><svg viewBox="0 0 24 24"><path d="M6 3v6a6 6 0 0 0 6 6h0"/><path d="M18 3v6a6 6 0 0 1-6 6v6"/><path d="M3 6l3-3 3 3M15 6l3-3 3 3"/></svg>What-if scenarios</a>
     <a href="#loans" data-page="loans"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M12 10h2M16 10h0M8 14h2M12 14h2M8 18h2M12 18h4"/></svg>Loan calculator</a>
     <hr>
     <a href="#data" data-page="data"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Import / export</a>
@@ -453,6 +454,49 @@
     </section>
   </main>
 
+  <!-- WHAT-IF SCENARIOS -->
+  <main class="page" data-page="whatif" hidden>
+    <div class="pagehead"><h1>What-if scenarios</h1></div>
+    <p class="lede" id="wiLede"></p>
+    <div class="tiles" id="wiTiles"></div>
+    <section>
+      <div class="sechead"><h2>Side by side</h2>
+        <div class="inline"><select id="wiH"><option value="12">12 months</option><option value="24" selected>24 months</option><option value="36">3 years</option><option value="60">5 years</option></select></div></div>
+      <p class="warn" id="wiWarn" hidden></p>
+      <div id="wiChart" class="chart"></div>
+    </section>
+    <div class="cols">
+      <section>
+        <div class="sechead"><h2>Scenarios</h2></div>
+        <form id="wiNew" class="inline" style="margin-bottom:10px"><input id="wiName" maxlength="40" placeholder="e.g. New car" style="flex:1"><button class="primary" type="submit">New scenario</button></form>
+        <div class="scroll"><table class="cmp"><tbody id="wiScen"></tbody></table></div>
+      </section>
+      <section id="wiEdit" hidden>
+        <div class="sechead"><h2 id="wiEditTitle">Changes</h2></div>
+        <div class="scroll"><table><tbody id="wiChanges"></tbody></table></div>
+        <h3>Add a change</h3>
+        <form id="wiForm" class="grid">
+          <label style="grid-column:1/-1">What changes<select id="wiKind"><option value="expense">Add a new expense (car payment, new rent…)</option><option value="income">Add new income (raise, side job…)</option><option value="change">Change an existing item's amount</option><option value="stop">Stop an existing item (old rent after a move…)</option></select></label>
+          <label data-k="add">Name<input id="wiCName" maxlength="60" placeholder="e.g. Car payment"></label>
+          <label data-k="add">Amount ($)<input id="wiAmtAdd" type="number" step="0.01" min="0"></label>
+          <label data-k="add">How often<select id="wiFreq"><option value="monthly">Monthly</option><option value="biweekly">Every 2 weeks</option><option value="weekly">Weekly</option><option value="semimonthly">Twice a month</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option><option value="once">One time</option></select></label>
+          <label data-k="add">Starts<input id="wiDate" type="date"></label>
+          <label data-k="add" id="wiEndWrap">Ends (optional)<input id="wiEnd" type="date"></label>
+          <label data-k="change stop" style="grid-column:1/-1">Item<select id="wiItem"></select></label>
+          <label data-k="change">New amount ($)<input id="wiAmt" type="number" step="0.01" min="0"></label>
+          <label data-k="change stop" id="wiFromLbl">New amount from<input id="wiFrom" type="date"></label>
+          <div class="btns"><button class="primary" type="submit">Add change</button></div>
+        </form>
+        <p class="hint">For a raise, change your paycheck to the new take-home amount, or add the extra as income. For a move, add the new rent and stop the old one.</p>
+      </section>
+    </div>
+    <section>
+      <div class="sechead"><h2>Month by month <span class="count">running balance</span></h2></div>
+      <div class="scroll"><table><thead><tr id="wiHead"></tr></thead><tbody id="wiTable"></tbody></table></div>
+      <p class="hint">Starts from today's spendable balance, like the Dashboard projection. Scenarios are saved but never change your Recurring expenses, bills or Dashboard.</p>
+    </section>
+  </main>
+
   <main class="page" data-page="loans" hidden>
     <div class="pagehead"><h1>Loan calculator</h1></div>
     <p class="lede" id="lnLede"></p>
@@ -547,5 +591,6 @@
 <script src="networth.js"></script>
 <script src="payday.js"></script>
 <script src="invest.js"></script>
+<script src="whatif.js"></script>
 </body>
 </html>
