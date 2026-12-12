@@ -50,6 +50,7 @@
     <a href="#cards" data-page="cards"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Credit cards</a>
     <a href="#debts" data-page="debts"><svg viewBox="0 0 24 24"><path d="M3 6l7 7 4-4 7 7"/><path d="M21 10v6h-6"/></svg>Debt paydown</a>
     <a href="#assets" data-page="assets"><svg viewBox="0 0 24 24"><path d="M3 11l5-4 5 4"/><path d="M4.5 10v6h7v-6"/><path d="M13 17h8v-3l-2-3h-4l-2 3z"/><circle cx="15.5" cy="18" r="1.3"/><circle cx="19" cy="18" r="1.3"/></svg>Home &amp; vehicles</a>
+    <a href="#retire" data-page="retire"><svg viewBox="0 0 24 24"><path d="M12 22V12"/><path d="M12 12c0-4 3-7 8-7 0 4-3 7-8 7z"/><path d="M12 15c0-3-2.5-5.5-7-5.5 0 3 2.5 5.5 7 5.5z"/></svg>Retirement &amp; investing</a>
     <a href="#loans" data-page="loans"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M12 10h2M16 10h0M8 14h2M12 14h2M8 18h2M12 18h4"/></svg>Loan calculator</a>
     <hr>
     <a href="#data" data-page="data"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Import / export</a>
@@ -406,6 +407,52 @@
     </section>
   </main>
 
+  <!-- RETIREMENT & INVESTING -->
+  <main class="page" data-page="retire" hidden>
+    <div class="pagehead"><h1>Retirement &amp; investing</h1></div>
+    <p class="lede" id="rtLede"></p>
+    <div class="tiles" id="rtTiles"></div>
+    <section>
+      <div class="sechead"><h2>Your forecast settings</h2></div>
+      <form id="rtForm" class="grid">
+        <label>Your age<input id="rtAge" type="number" min="16" max="100" step="1" placeholder="e.g. 38"></label>
+        <label>Retire at age<input id="rtRetire" type="number" min="30" max="100" step="1"></label>
+        <label>Inflation (% a year)<input id="rtInfl" type="number" min="0" max="15" step="0.1"></label>
+        <label>Withdrawal rate (% a year)<input id="rtWd" type="number" min="1" max="10" step="0.1"></label>
+      </form>
+      <p class="hint">The forecast runs from today to your retirement age (30 years if no age is set). The "today's dollars" figures take inflation out so you can compare with prices now. 4% is a common rule of thumb for how much you can take out each year.</p>
+    </section>
+    <section>
+      <div class="sechead"><h2>Accounts <span class="count" id="rtCount"></span></h2></div>
+      <div class="scroll"><table><thead><tr><th>Account</th><th>Type</th><th>Whose</th><th class="num">Balance</th><th class="num">Per month</th><th class="num">Growth</th><th></th></tr></thead><tbody id="rtList"></tbody></table></div>
+      <p class="muted" id="rtEmpty">No investment accounts yet.</p>
+    </section>
+    <section>
+      <div class="sechead"><h2 id="ivTitle">Add an investment or retirement account</h2></div>
+      <form id="ivForm" class="grid">
+        <label>Name<input id="ivName" required maxlength="60" placeholder="e.g. Work 401(k)"></label>
+        <label>Type<select id="ivType"><option value="k401">401(k) / 403(b)</option><option value="ira">Traditional IRA</option><option value="roth">Roth IRA</option><option value="brokerage">Brokerage</option><option value="hsa">HSA</option><option value="other">Other</option></select></label>
+        <label>Whose<select id="ivWho"></select></label>
+        <label>Balance ($)<input id="ivBal" type="number" step="0.01" min="0" required></label>
+        <label>Balance as of<input id="ivDate" type="date"></label>
+        <label>You add per month ($)<input id="ivContrib" type="number" step="0.01" min="0" placeholder="0"></label>
+        <label>Employer match per month ($)<input id="ivMatch" type="number" step="0.01" min="0" placeholder="0"></label>
+        <label>Expected growth (% a year)<input id="ivGrowth" type="number" step="0.1" min="-20" max="30"></label>
+        <label>Note<input id="ivNote" maxlength="120" placeholder="optional"></label>
+        <label class="check"><span><input type="checkbox" id="ivChecking"> Comes out of checking</span><span class="hint">adds the monthly amount to your bills and projection (IRA, Roth, brokerage)</span></label>
+        <div class="btns"><button class="primary" type="submit" id="ivSave">Add account</button><button type="button" id="ivCancel" hidden>Cancel</button></div>
+      </form>
+      <p class="hint" id="rtHint401"></p>
+      <p class="hint">Only names and balances are stored. Never enter account numbers. Growth is an assumption, not a promise; 5 to 7% a year is a common long-run guess for a stock-heavy mix.</p>
+    </section>
+    <section id="rtFc">
+      <div class="sechead"><h2>Long-range forecast</h2></div>
+      <div id="rtChart" class="chart"></div>
+      <div class="scroll"><table><thead><tr><th>Year</th><th class="num">Added that year</th><th class="num">Growth</th><th class="num">Investments</th><th class="num">In today’s $</th><th class="num">Cash</th></tr></thead><tbody id="rtTable"></tbody></table></div>
+      <p class="hint">Cash comes from the same month-by-month projection as the Dashboard, carried forward: today's spendable balance plus your recurring income and bills, with loans ending when they are paid off. It assumes no raises and no price increases, so treat far-off years as a rough guide.</p>
+    </section>
+  </main>
+
   <main class="page" data-page="loans" hidden>
     <div class="pagehead"><h1>Loan calculator</h1></div>
     <p class="lede" id="lnLede"></p>
@@ -499,5 +546,6 @@
 <script src="bills.js"></script>
 <script src="networth.js"></script>
 <script src="payday.js"></script>
+<script src="invest.js"></script>
 </body>
 </html>
