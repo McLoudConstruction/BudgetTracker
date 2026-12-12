@@ -41,40 +41,26 @@
 <aside class="side" id="side">
   <div class="brand"><span class="script">Budget</span><span class="caps">Tracker</span></div>
   <nav id="nav">
-    <a href="#dashboard" data-page="dashboard"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Dashboard</a>
-    <a href="#bills" data-page="bills"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 9l2 2 4-4M8 16h8"/></svg>Bills checklist</a>
-    <a href="#accounts" data-page="accounts"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>Accounts</a>
-    <a href="#networth" data-page="networth"><svg viewBox="0 0 24 24"><path d="M3 20h18"/><path d="M4 16l5-5 4 3 7-8"/><path d="M16 6h4v4"/></svg>Net worth</a>
-    <a href="#pay" data-page="pay"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/></svg>Take-home pay</a>
-    <a href="#recurring" data-page="recurring"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Recurring expenses</a>
-    <a href="#cards" data-page="cards"><svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/></svg>Credit cards</a>
-    <a href="#debts" data-page="debts"><svg viewBox="0 0 24 24"><path d="M3 6l7 7 4-4 7 7"/><path d="M21 10v6h-6"/></svg>Debt paydown</a>
-    <a href="#assets" data-page="assets"><svg viewBox="0 0 24 24"><path d="M3 11l5-4 5 4"/><path d="M4.5 10v6h7v-6"/><path d="M13 17h8v-3l-2-3h-4l-2 3z"/><circle cx="15.5" cy="18" r="1.3"/><circle cx="19" cy="18" r="1.3"/></svg>Home &amp; vehicles</a>
-    <a href="#retire" data-page="retire"><svg viewBox="0 0 24 24"><path d="M12 22V12"/><path d="M12 12c0-4 3-7 8-7 0 4-3 7-8 7z"/><path d="M12 15c0-3-2.5-5.5-7-5.5 0 3 2.5 5.5 7 5.5z"/></svg>Retirement &amp; investing</a>
-    <a href="#whatif" data-page="whatif"><svg viewBox="0 0 24 24"><path d="M6 3v6a6 6 0 0 0 6 6h0"/><path d="M18 3v6a6 6 0 0 1-6 6v6"/><path d="M3 6l3-3 3 3M15 6l3-3 3 3"/></svg>What-if scenarios</a>
-    <a href="#loans" data-page="loans"><svg viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8M8 10h2M12 10h2M16 10h0M8 14h2M12 14h2M8 18h2M12 18h4"/></svg>Loan calculator</a>
+    <a href="#dashboard" data-group="dashboard"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Dashboard</a>
+    <a href="#recurring" data-group="budget"><svg viewBox="0 0 24 24"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>Budget</a>
+    <a href="#accounts" data-group="money"><svg viewBox="0 0 24 24"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg>Accounts</a>
+    <a href="#cards" data-group="debt"><svg viewBox="0 0 24 24"><path d="M3 6l7 7 4-4 7 7"/><path d="M21 10v6h-6"/></svg>Debt &amp; loans</a>
+    <a href="#whatif" data-group="plan"><svg viewBox="0 0 24 24"><path d="M12 22V12"/><path d="M12 12c0-4 3-7 8-7 0 4-3 7-8 7z"/><path d="M12 15c0-3-2.5-5.5-7-5.5 0 3 2.5 5.5 7 5.5z"/></svg>Forecasting</a>
     <hr>
-    <a href="#data" data-page="data"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 17v3h16v-3"/></svg>Import / export</a>
-    <a href="#settings" data-page="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
+    <a href="#settings" data-group="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Settings</a>
   </nav>
   <div class="me"><div class="avatar" id="avatar"></div><div><div class="me-name" id="whoami"></div><button class="side-link" id="outBtn">Sign out</button></div></div>
 </aside>
 <div class="scrim" id="scrim"></div>
 <div class="content">
   <div class="topbar"><button class="menu" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><span id="fileBar" class="status">Loading…</span></div>
+  <div class="subnav" id="subnav" role="navigation" aria-label="Pages in this section" hidden></div>
 
   <!-- DASHBOARD -->
   <main class="page" data-page="dashboard">
     <div class="pagehead"><h1>Dashboard</h1><span class="date" id="today"></span></div>
     <p class="lede" id="dashLede"></p>
     <div class="tiles" id="dashTiles"></div>
-    <section>
-      <div class="sechead"><h2>Projection</h2>
-        <div class="inline"><select id="horizon"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="24">24 months</option></select></div></div>
-      <p class="hint" id="startNote"></p><div class="minitiles" id="pstats"></div><p class="warn" id="pwarn" hidden></p>
-      <div id="pchart" class="chart"></div>
-      <div class="scroll"><table><thead><tr><th>Month <span class="hint">(click for details)</span></th><th class="num">Income</th><th class="num">Expenses</th><th class="num">Net</th><th class="num">Running balance</th></tr></thead><tbody id="proj"></tbody></table></div>
-    </section>
     <div class="cols">
       <section><div class="sechead"><h2>Coming up <span class="count">next 30 days</span></h2><a href="#recurring">Edit items</a></div>
         <div class="scroll"><table><tbody id="upcoming"></tbody></table></div></section>
@@ -82,6 +68,19 @@
         <div class="scroll"><table><tbody id="cardsDue"></tbody></table></div>
         <p class="hint">Card payments are not in the projection unless you also add them as recurring expenses.</p></section>
     </div>
+  </main>
+
+  <!-- PROJECTION (Forecasting) -->
+  <main class="page" data-page="projection" hidden>
+    <div class="pagehead"><h1>Projection</h1></div>
+    <p class="lede">Your income and bills, month by month, starting from today’s spendable balance.</p>
+    <section>
+      <div class="sechead"><h2>Month by month</h2>
+        <div class="inline"><select id="horizon"><option value="6">6 months</option><option value="12" selected>12 months</option><option value="24">24 months</option></select></div></div>
+      <p class="hint" id="startNote"></p><div class="minitiles" id="pstats"></div><p class="warn" id="pwarn" hidden></p>
+      <div id="pchart" class="chart"></div>
+      <div class="scroll"><table><thead><tr><th>Month <span class="hint">(click for details)</span></th><th class="num">Income</th><th class="num">Expenses</th><th class="num">Net</th><th class="num">Running balance</th></tr></thead><tbody id="proj"></tbody></table></div>
+    </section>
   </main>
 
   <!-- BILLS CHECKLIST -->
@@ -450,7 +449,7 @@
       <div class="sechead"><h2>Long-range forecast</h2></div>
       <div id="rtChart" class="chart"></div>
       <div class="scroll"><table><thead><tr><th>Year</th><th class="num">Added that year</th><th class="num">Growth</th><th class="num">Investments</th><th class="num">In today’s $</th><th class="num">Cash</th></tr></thead><tbody id="rtTable"></tbody></table></div>
-      <p class="hint">Cash comes from the same month-by-month projection as the Dashboard, carried forward: today's spendable balance plus your recurring income and bills, with loans ending when they are paid off. It assumes no raises and no price increases, so treat far-off years as a rough guide.</p>
+      <p class="hint">Cash comes from the same month-by-month projection as the Projection page, carried forward: today's spendable balance plus your recurring income and bills, with loans ending when they are paid off. It assumes no raises and no price increases, so treat far-off years as a rough guide.</p>
     </section>
   </main>
 
@@ -493,7 +492,7 @@
     <section>
       <div class="sechead"><h2>Month by month <span class="count">running balance</span></h2></div>
       <div class="scroll"><table><thead><tr id="wiHead"></tr></thead><tbody id="wiTable"></tbody></table></div>
-      <p class="hint">Starts from today's spendable balance, like the Dashboard projection. Scenarios are saved but never change your Recurring expenses, bills or Dashboard.</p>
+      <p class="hint">Starts from today's spendable balance, like the Projection page. Scenarios are saved but never change your Recurring expenses, bills or Dashboard.</p>
     </section>
   </main>
 

@@ -73,10 +73,20 @@ document.querySelectorAll('#appView input:not([type=password]):not([type=checkbo
   if(!el.name)el.name='bt_field_'+(el.id||i)});
 
 // ---------- pages ----------
-const PAGES=['dashboard','accounts','pay','recurring','cards','debts','assets','loans','data','settings'];  // pages in their own files add themselves
+const PAGES=['dashboard','projection','accounts','pay','recurring','cards','debts','assets','loans','data','settings'];
+// Sidebar groups; a group with more than one page shows its pages as tabs across the top (#subnav).
+// Each group link remembers the last page you opened in it. Old #page links still work.
+const NAV_GROUPS=[{id:'dashboard',pages:['dashboard']},{id:'budget',pages:['recurring','bills','pay']},{id:'money',pages:['accounts','networth']},
+  {id:'debt',pages:['cards','debts','assets','loans']},{id:'plan',pages:['projection','whatif','retire']},{id:'settings',pages:['settings','data']}];
+const PAGE_LABELS={dashboard:'Dashboard',projection:'Projection',recurring:'Recurring expenses',bills:'Bills checklist',pay:'Take-home pay',accounts:'Accounts',networth:'Net worth',
+  cards:'Credit cards',debts:'Debt paydown',assets:'Home &amp; vehicles',loans:'Loan calculator',whatif:'What-if scenarios',retire:'Retirement &amp; investing',settings:'Settings',data:'Import / export'};
+const lastInGroup={};  // pages in their own files add themselves
 function route(){const p=PAGES.includes(location.hash.slice(1))?location.hash.slice(1):'dashboard';
   document.querySelectorAll('main.page').forEach(m=>m.hidden=m.dataset.page!==p);
-  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.page===p));
+  const g=NAV_GROUPS.find(x=>x.pages.includes(p))||NAV_GROUPS[0];
+  document.querySelectorAll('#nav a').forEach(a=>{a.classList.toggle('on',a.dataset.group===g.id);a.href='#'+(a.dataset.group===g.id?p:lastInGroup[a.dataset.group]||NAV_GROUPS.find(x=>x.id===a.dataset.group).pages[0])});
+  lastInGroup[g.id]=p;
+  $('subnav').hidden=g.pages.length<2;$('subnav').innerHTML=g.pages.map(x=>`<a href="#${x}" class="${x===p?'on':''}">${PAGE_LABELS[x]}</a>`).join('');
   document.body.classList.remove('navopen');window.scrollTo(0,0)}
 window.addEventListener('hashchange',route);
 $('menuBtn').onclick=()=>document.body.classList.toggle('navopen');$('scrim').onclick=()=>document.body.classList.remove('navopen');
@@ -198,7 +208,7 @@ function renderRecurring(){
   $('recTiles').innerHTML=tile('Per month',money(rt.exp),'exp',`${nExp} recurring expenses`)+tile('Per year',money(rt.exp*12),'exp','at today’s amounts')
     +tile('Income per month',money(rt.inc),'inc',rt.extraYear?`2 paychecks a month · ${money(rt.incYear)} a year incl. ${money(rt.extraYear)} in extra paychecks`:money(rt.incYear)+' a year')+tile('Left each month',money(rt.net),rt.net>=0?'inc':'exp',rt.inc?pct(rt.exp/rt.inc)+' of income goes to bills':'');
   const top=Object.entries(rt.cats).sort((a,b)=>b[1]-a[1])[0];
-  $('recLede').innerHTML=nExp?`Your recurring bills come to <b>${money(rt.exp)}</b> a month, or <b>${money(rt.exp*12)}</b> a year.${top?` The biggest category is <b>${esc(top[0])}</b> at ${money(top[1])} a month.`:''} Everything here feeds the projection on the Dashboard.`:'Add the bills and income that repeat, like rent, phone, insurance and paychecks. Everything here feeds the projection on the Dashboard.';
+  $('recLede').innerHTML=nExp?`Your recurring bills come to <b>${money(rt.exp)}</b> a month, or <b>${money(rt.exp*12)}</b> a year.${top?` The biggest category is <b>${esc(top[0])}</b> at ${money(top[1])} a month.`:''} Everything here feeds the <a href="#projection">projection</a>.`:'Add the bills and income that repeat, like rent, phone, insurance and paychecks. Everything here feeds the <a href="#projection">projection</a>.';
   const f=$('filter').value,wsel=$('whoFilter'),wf=wsel.value||'all';whoOptions(wsel,true);wsel.value=wf;
   const items=all.filter(i=>f==='all'||i.type===f||(f==='once'&&i.freq==='once')||(f==='recurring'&&i.freq!=='once')).filter(i=>wf==='all'||(i.who||'')===wf)
     .sort((a,b)=>a.type.localeCompare(b.type)||pm(b)-pm(a)||a.date.localeCompare(b.date));
@@ -278,7 +288,7 @@ $('cancelBtn').onclick=resetForm;$('fFreq').onchange=syncFreq;$('filter').onchan
 let editingAcct=null;
 function renderAccounts(){const A=state.accounts,sp=spendable(),pr=protectedTotal(),oldest=A.filter(a=>a.asOf).sort((x,y)=>x.asOf.localeCompare(y.asOf))[0];
   $('acTiles').innerHTML=tile('Spendable',money(sp),'inc',(n=>`${n} account${n===1?'':'s'}, used by the projection`)(A.filter(a=>!a.protect).length))+tile('Do not touch',money(pr),'',(n=>`${n} account${n===1?'':'s'}, left out of spending`)(A.filter(a=>a.protect).length))+tile('Total in the bank',money(sp+pr),'',A.length+' account'+(A.length===1?'':'s'));
-  $('acLede').innerHTML=A.length?`You have <b>${money(sp)}</b> you can spend${pr?` and <b>${money(pr)}</b> set aside that is <b>not to be touched</b>`:''}. The Dashboard projection starts from the spendable amount only.${oldest?` Oldest balance is from ${nice(oldest.asOf)}; update it when you check your bank.`:''}`
+  $('acLede').innerHTML=A.length?`You have <b>${money(sp)}</b> you can spend${pr?` and <b>${money(pr)}</b> set aside that is <b>not to be touched</b>`:''}. The projection starts from the spendable amount only.${oldest?` Oldest balance is from ${nice(oldest.asOf)}; update it when you check your bank.`:''}`
     :'Add your checking and savings accounts with today’s balances. Checking is what you can spend and is where the projection starts. Savings is marked Do not touch automatically.';
   $('acCount').textContent=A.length||'';
   $('acList').innerHTML=A.slice().sort((x,y)=>(x.protect-y.protect)||(+y.balance-+x.balance)).map(a=>`<tr><td><b>${esc(a.name)}</b>${a.protect?' <span class="dnt">Do not touch</span>':''}${a.note?`<div class="sub2">${esc(a.note)}</div>`:''}</td>
