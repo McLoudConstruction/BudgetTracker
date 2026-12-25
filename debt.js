@@ -1,10 +1,12 @@
 // Debt payoff engine. Pure functions, no DOM, so it can be tested on its own.
 // Model, per month, for every debt that still has a balance:
 //   1. interest = balance x monthly rate, rounded to the cent, added to the balance.
-//      Monthly rate = APR / 12, using the promo APR for the first `promoMonths` months if set.
+//      Monthly rate = APR / 12, using the intro (promo) APR for the first `promoMonths` months if set.
 //   2. every debt gets its minimum payment (or its whole balance if that is smaller)
 //   3. whatever is left of the monthly budget goes to the first debt in the strategy's order;
 //      if that clears it, the rest spills to the next one in the same month
+// Avalanche looks at the rate each debt is charged that month, so a 0% intro card waits while other
+// debts cost interest and moves up once its intro period is over.
 // The monthly budget stays fixed at (sum of all starting minimums + extra), so when a debt is
 // paid off its minimum "rolls" into the next target ("debt stacking").
 (function (root) {
@@ -13,9 +15,13 @@
   const util = d => d.limit > 0 ? d.balance / d.limit : -1;
   const cfi = d => d.min > 0 ? d.balance / d.min : Infinity;
 
+  // The rate a debt is charged in month m (1 = the first month of the plan)
+  const rateAt = (d, m) => d.promoApr != null && d.promoApr !== '' && m <= (+d.promoMonths || 0) ? +d.promoApr : +d.apr || 0;
+  const byRate = m => (a, b) => rateAt(b, m) - rateAt(a, m) || b.apr - a.apr || a.balance - b.balance;
+
   const STRATEGIES = {
     snowball: { label: 'Snowball', blurb: 'Smallest balance first. Quick wins keep you going', cmp: (a, b) => a.balance - b.balance || b.apr - a.apr },
-    avalanche: { label: 'Avalanche', blurb: 'Highest interest rate first. Pays the least interest', cmp: (a, b) => b.apr - a.apr || a.balance - b.balance },
+    avalanche: { label: 'Avalanche', blurb: 'Highest interest rate first. Pays the least interest', cmp: byRate(1) },
     cashflow: { label: 'Cash flow index', blurb: 'Lowest balance ÷ minimum first, frees up monthly cash fastest', cmp: (a, b) => cfi(a) - cfi(b) || b.apr - a.apr },
     utilization: { label: 'Highest utilization', blurb: 'Card using the most of its limit first (credit score), then highest rate', cmp: (a, b) => util(b) - util(a) || b.apr - a.apr },
     custom: { label: 'My order', blurb: 'The order you set', cmp: (a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9) },
@@ -43,9 +49,10 @@
     for (let m = 1; m <= MAX_MONTHS; m++) {
       const open = prio.filter(id => bal[id] > 0);
       if (!open.length) break;
+      if (method === 'avalanche') { const cmp = byRate(m); open.sort((a, b) => cmp(byId[a], byId[b])); }
       const rows = {};
-      open.forEach(id => { const d = byId[id], apr = d.promoApr != null && m <= d.promoMonths ? d.promoApr : d.apr;
-        const i = r2(bal[id] * apr / 1200); bal[id] = r2(bal[id] + i); rows[id] = { interest: i, payment: 0 }; });
+      open.forEach(id => { const d = byId[id], i = r2(bal[id] * rateAt(d, m) / 1200);
+        bal[id] = r2(bal[id] + i); rows[id] = { interest: i, payment: 0 }; });
       let left = budget;
       open.forEach(id => { const p = Math.min(byId[id].min, bal[id]); rows[id].payment = p; rows[id].min = p; bal[id] = r2(bal[id] - p); left = r2(left - p); });
       if (method !== 'minimum') for (const id of open) { if (left <= 0) break; const p = Math.min(left, bal[id]); rows[id].payment = r2(rows[id].payment + p); bal[id] = r2(bal[id] - p); left = r2(left - p); }
@@ -78,6 +85,19 @@
     return { debts: debtsIn.filter(d => !ids.includes(d.id)).concat(nd), fee, principal, newDebt: nd };
   }
 
-  root.DebtPlan = { plan, order, consolidate, STRATEGIES, MAX_MONTHS };
+  // Balance transfer: the fee is a percent of the amount moved, or a flat dollar amount, and is added to the new card.
+  function transfer(amount, feeType, fee) {
+    const amt = r2(+amount || 0), f = r2(feeType === 'flat' ? +fee || 0 : amt * (+fee || 0) / 100);
+    return { amount: amt, fee: f, balance: r2(amt + f) };
+  }
+
+  // Level monthly payment that clears a balance in n months at a fixed rate (rounded up to the cent)
+  function clearIn(balance, apr, n) {
+    if (!(n > 0)) return null;
+    const i = (+apr || 0) / 1200;
+    return Math.ceil((i ? balance * i / (1 - Math.pow(1 + i, -n)) : balance / n) * 100 - 1e-6) / 100;
+  }
+
+  root.DebtPlan = { plan, order, consolidate, transfer, clearIn, rateAt, STRATEGIES, MAX_MONTHS };
   if (typeof module !== 'undefined') module.exports = root.DebtPlan;
 })(typeof window !== 'undefined' ? window : globalThis);

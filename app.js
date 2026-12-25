@@ -116,12 +116,15 @@ const allItems=()=>state.items.concat(assetItems(),salaryItems(),typeof investIt
 function recurringTotals(){const t=todayD();let inc=0,exp=0,incYear=0,extraYear=0;const cats={};
   allItems().filter(i=>i.freq!=='once'&&(!i.end||pd(i.end)>=t)).forEach(i=>{const v=pm(i);if(i.type==='income'){inc+=v;incYear+=py(i);if(baseN(i))extraYear+=py(i)-v*12}else{exp+=v;const c=i.category||'Uncategorized';cats[c]=(cats[c]||0)+v}});
   return{inc,exp,net:inc-exp,cats,incYear,extraYear}}
-function promoMonths(endStr){if(!endStr)return 0;const e=pd(endStr);let k=0;while(k<600&&monthAt(k+1)<e)k++;return k}
+function promoMonths(endStr){if(!endStr)return 0;const e=pd(endStr);let k=0;while(k<600&&monthAt(k+1)<=e)k++;return k}
+// Intro (promo) APR on a card: null when there is none or it is over
+function cardIntro(c){return c.promoApr===''||c.promoApr==null||!c.promoEnd||pd(c.promoEnd)<=todayD()?null:{apr:+c.promoApr,end:c.promoEnd,months:promoMonths(c.promoEnd)}}
+const cardRate=c=>{const p=cardIntro(c);return p?p.apr:+c.apr||0};
 // Cards + other debts as one list for the payoff engine
 function allDebts(){const order=state.debtOrder;
   const rank=id=>{const i=order.indexOf(id);return i<0?1e6:i};
   return [...state.cards.filter(c=>+c.balance>0).map(c=>({id:c.id,name:c.name+(c.last4?' ••'+c.last4:''),kind:'Card',balance:+c.balance,apr:+c.apr||0,min:+c.min||0,limit:+c.limit||0,
-      promoApr:c.promoApr===''||c.promoApr==null||!c.promoEnd||pd(c.promoEnd)<=todayD()?null:+c.promoApr,promoMonths:promoMonths(c.promoEnd)})),
+      promoApr:(cardIntro(c)||{apr:null}).apr,promoMonths:promoMonths(c.promoEnd),promoEnd:cardIntro(c)?c.promoEnd:''})),
     ...state.debts.filter(d=>+d.balance>0).map(d=>({id:d.id,name:d.name,kind:'Loan / other',balance:+d.balance,apr:+d.apr||0,min:+d.min||0,limit:0})),
     ...state.assets.filter(a=>a.showDebt!==false).map(a=>({a,S:assetStatus(a)})).filter(({S})=>S&&!S.err&&!S.paidOff)
       .map(({a,S})=>({id:'asset:'+a.id,asset:a.id,name:a.name+' '+loanWord(a),kind:a.kind==='home'?'Home loan':a.kind==='vehicle'?'Vehicle loan':'Loan',balance:S.bal,apr:S.apr,min:r2(S.pay+S.extra),limit:0}))]
@@ -397,7 +400,7 @@ const utilBar=u=>`<span class="bar"><i class="${u>=.5?'hi':u>=.3?'mid':''}" styl
 const ord=n=>n?n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th'):'—';
 function renderCards(){
   const cs=state.cards,bal=cs.reduce((s,c)=>s+(+c.balance||0),0),lim=cs.reduce((s,c)=>s+(+c.limit||0),0),mins=cs.reduce((s,c)=>s+(+c.min||0),0),
-    int=cs.reduce((s,c)=>s+(+c.balance||0)*(+c.apr||0)/1200,0);
+    int=cs.reduce((s,c)=>s+(+c.balance||0)*cardRate(c)/1200,0);
   const withLim=cs.filter(c=>+c.limit>0),worst=withLim.sort((a,b)=>b.balance/b.limit-a.balance/a.limit)[0];
   $('cardTiles').innerHTML=tile('Total balance',money(bal),bal?'exp':'',`${cs.length} card${cs.length===1?'':'s'}`)+tile('Total limit',lim?money(lim):'—','',lim?money(lim-bal)+' available':'add limits to see this')
     +tile('Overall utilization',lim?pct(bal/lim):'—',lim&&bal/lim>=.3?'exp':'inc','under 30% is the usual target')+tile('Minimums due',money(mins),'','each month')+tile('Interest per month',money(int),int?'exp':'','at today’s balances');
@@ -405,26 +408,34 @@ function renderCards(){
     :'Keep every credit card here with its balance, limit, rate and due dates. They feed straight into the Debt paydown plan.';
   $('cardCount').textContent=cs.length||'';
   $('cList').innerHTML=cs.slice().sort((a,b)=>b.balance-a.balance).map(c=>{const u=+c.limit>0?c.balance/c.limit:null,i=c.balance*c.apr/1200,
-      promo=c.promoEnd&&c.promoApr!==''&&c.promoApr!=null&&pd(c.promoEnd)>todayD();
-    return `<tr><td><b>${esc(c.name)}</b>${c.last4?` <span class="sub2">••${esc(c.last4)}</span>`:''}${c.note?`<div class="sub2">${esc(c.note)}</div>`:''}${+c.min<=i&&c.balance>0&&!promo?'<div class="exp sub2" style="color:var(--exp)">⚠ minimum does not cover interest</div>':''}</td>
+      promo=cardIntro(c),T=c.transfer;
+    return `<tr><td><b>${esc(c.name)}</b>${c.last4?` <span class="sub2">••${esc(c.last4)}</span>`:''}${T?` <span class="pill">Transfer</span><div class="sub2" style="white-space:normal;max-width:190px">${transferText(T)}</div>`:''}${c.note?`<div class="sub2">${esc(c.note)}</div>`:''}${+c.min<=i&&c.balance>0&&!promo?'<div class="exp sub2" style="color:var(--exp)">⚠ minimum does not cover interest</div>':''}</td>
     <td class="num">${money(+c.balance)}</td><td class="num">${+c.limit?money(+c.limit):'—'}</td><td>${u==null?'<span class="sub2">no limit set</span>':utilBar(u)}</td>
-    <td class="num">${(+c.apr).toFixed(2)}%${promo?`<div class="sub2">${(+c.promoApr).toFixed(2)}% until ${nice(c.promoEnd)}</div>`:''}</td><td class="num">${money(+c.min)}</td>
+    <td class="num">${(+c.apr).toFixed(2)}%${promo?`<div class="sub2">${promo.apr.toFixed(2)}% intro<br>until ${nice(promo.end)}</div>`:''}</td><td class="num">${money(+c.min)}</td>
     <td>${c.dueDay?ord(+c.dueDay):'—'}${c.dueDay?`<div class="sub2">next ${nextDue(+c.dueDay).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</div>`:''}${c.statementDay?`<div class="sub2">closes ${ord(+c.statementDay)}</div>`:''}</td>
-    <td class="num">${money(promo?c.balance*c.promoApr/1200:i)}</td>
+    <td class="num">${money(c.balance*cardRate(c)/1200)}</td>
     <td><button class="link" onclick="editCard('${c.id}')">Edit</button><button class="link" onclick="delCard('${c.id}')">Delete</button></td></tr>`}).join('')
     +(cs.length>1?`<tr class="total"><th>Total</th><th class="num">${money(bal)}</th><th class="num">${lim?money(lim):''}</th><th>${lim?pct(bal/lim):''}</th><th></th><th class="num">${money(mins)}</th><th></th><th class="num">${money(int)}</th><th></th></tr>`:'');
   $('cEmpty').hidden=cs.length>0;
 }
 const cardFields={cName:'name',cLast4:'last4',cBal:'balance',cLimit:'limit',cApr:'apr',cMin:'min',cDue:'dueDay',cStmt:'statementDay',cPromo:'promoApr',cPromoEnd:'promoEnd',cNote:'note'};
-function resetCardForm(){editingCard=null;$('cForm').reset();$('cSave').textContent='Add card';$('cFormTitle').textContent='Add a card';$('cCancel').hidden=true}
-window.editCard=id=>{const c=state.cards.find(x=>x.id===id);editingCard=id;Object.entries(cardFields).forEach(([f,k])=>$(f).value=c[k]??'');
+function resetCardForm(){editingCard=null;$('cForm').reset();$('cSave').textContent='Add card';$('cFormTitle').textContent='Add a card';$('cCancel').hidden=true;$('cPromoEnd').setCustomValidity('')}
+const transferText=T=>`${money(T.amount)} moved from ${esc(T.fromName)} on ${nice(T.date)} + ${money(T.fee)} fee`;
+window.editCard=id=>{const c=state.cards.find(x=>x.id===id);editingCard=id;Object.entries(cardFields).forEach(([f,k])=>$(f).value=c[k]??'');introFromEnd();$('cPromoEnd').setCustomValidity('');
   $('cSave').textContent='Save changes';$('cFormTitle').textContent='Edit card';$('cCancel').hidden=false;if(location.hash!=='#cards')location.hash='#cards';setTimeout(()=>$('cForm').scrollIntoView({behavior:'smooth'}),60)};
-window.delCard=id=>{const c=state.cards.find(x=>x.id===id);if(confirm(`Delete "${c.name}"?`)){state.cards=state.cards.filter(x=>x.id!==id);if(editingCard===id)resetCardForm();save()}};
+window.delCard=id=>{const c=state.cards.find(x=>x.id===id);if(confirm(`Delete "${c.name}"?`)){
+  const T=c.transfer,src=T&&state.cards.find(x=>x.id===T.from);if(src&&confirm(`Also put the ${money(T.amount)} transfer back on "${src.name}"? Choose Cancel to leave that card as it is.`))state.cards=state.cards.map(x=>x===src?{...x,balance:r2((+x.balance||0)+T.amount)}:x);
+  state.cards=state.cards.filter(x=>x.id!==id);if(editingCard===id)resetCardForm();save()}};
+// Intro period: type the months left or the end date, and the other one fills in
+function introFromEnd(){const v=$('cPromoEnd').value;if(!v){$('cPromoMo').value='';return}const e=pd(v),t=todayD();let k=0;while(k<600&&addMonths(t,k+1)<=e)k++;$('cPromoMo').value=e>t?k:0}
+$('cPromoMo').oninput=e=>{const k=parseInt(e.target.value);$('cPromoEnd').value=k>0?fd(addMonths(todayD(),k)):'';$('cPromoEnd').setCustomValidity('')};
+$('cPromoEnd').oninput=()=>{introFromEnd();$('cPromoEnd').setCustomValidity('')};$('cPromo').oninput=()=>$('cPromoEnd').setCustomValidity('');
+$('cSave').onclick=()=>$('cPromoEnd').setCustomValidity(($('cPromo').value==='')===($('cPromoEnd').value==='')?'':'Fill in both the intro APR and when it ends, or leave both empty.');
 $('cForm').onsubmit=e=>{e.preventDefault();const n=v=>v===''?'':r2(parseFloat(v)),day=v=>v===''?'':Math.min(31,Math.max(1,parseInt(v)));
   const last4=$('cLast4').value.replace(/\D/g,'').slice(-4);
   const c={id:editingCard||newId('c'),name:$('cName').value.trim(),last4,balance:n($('cBal').value),limit:n($('cLimit').value),apr:n($('cApr').value),min:n($('cMin').value),
     dueDay:day($('cDue').value),statementDay:day($('cStmt').value),promoApr:n($('cPromo').value),promoEnd:$('cPromoEnd').value,note:$('cNote').value.trim()};
-  if(editingCard)state.cards=state.cards.map(x=>x.id===editingCard?c:x);else state.cards.push(c);
+  if(editingCard)state.cards=state.cards.map(x=>x.id===editingCard?{...x,...c}:x);else state.cards.push(c);
   resetCardForm();save()};
 $('cCancel').onclick=resetCardForm;
 
@@ -438,11 +449,11 @@ function renderDebts(){
   const nameOf=id=>esc((debts.find(d=>d.id===id)||{}).name);
   $('dCount').textContent=debts.length||'';
   $('dList').innerHTML=debts.map(d=>`<tr><td><b>${esc(d.name)}</b></td><td>${d.kind==='Card'?'<span class="pill gold">Card</span>':`<span class="pill">${d.kind}</span>`}</td><td class="num">${money(d.balance)}</td>
-    <td class="num">${d.apr.toFixed(2)}%${d.promoApr!=null?`<div class="sub2">${d.promoApr}% for ${d.promoMonths} mo</div>`:''}</td><td class="num">${money(d.min)}</td><td class="num">${d.limit?pct(d.balance/d.limit):'—'}</td><td class="num">${d.min?Math.round(d.balance/d.min):'—'}</td>
+    <td class="num">${d.apr.toFixed(2)}%${d.promoApr!=null?`<div class="sub2">${d.promoApr.toFixed(2)}% intro until ${nice(d.promoEnd)}</div>`:''}</td><td class="num">${money(d.min)}</td><td class="num">${d.limit?pct(d.balance/d.limit):'—'}</td><td class="num">${d.min?Math.round(d.balance/d.min):'—'}</td>
     <td>${d.kind==='Card'?`<button class="link" onclick="editCard('${d.id}')">Edit card</button>`:d.asset?`<button class="link" onclick="openAsset('${d.asset}')">Edit in profile</button>`:`<button class="link" onclick="editDebt('${d.id}')">Edit</button><button class="link" onclick="delDebt('${d.id}')">Delete</button>`}</td></tr>`).join('')
     +(debts.length>1?`<tr class="total"><th>Total</th><th></th><th class="num">${money(debts.reduce((s,d)=>s+d.balance,0))}</th><th></th><th class="num">${money(debts.reduce((s,d)=>s+d.min,0))}</th><th></th><th></th><th></th></tr>`:'');
   $('dEmpty').hidden=debts.length>0;
-  ['dPlanCard','dSchedCard','dConsCard'].forEach(id=>$(id).hidden=!debts.length);
+  ['dPlanCard','dSchedCard','dConsCard'].forEach(id=>$(id).hidden=!debts.length);if(!debts.length)$('dIntroCard').hidden=true;
   const total=debts.reduce((s,d)=>s+d.balance,0),mins=debts.reduce((s,d)=>s+d.min,0),net=recurringTotals().net;
   $('dExtraHint').innerHTML=`Your monthly debt payment: <b>${money(mins+extra)}</b> (${money(mins)} in minimums${extra?` + ${money(extra)} extra`:''}).`+(net>0?` Your recurring monthly net is ${money(net)}, a rough ceiling for the extra amount. Savings marked Do not touch are never counted.`:'');
   if(!debts.length){$('dstats').innerHTML=tile('Total debt',money(0));$('debtLede').innerHTML='Add your credit cards and any loans, then pick a strategy to see when you will be debt-free.';return}
@@ -457,8 +468,9 @@ function renderDebts(){
     return `<tr class="${k===method?'sel':''}"><td>${s.label}${k===best&&fin.length>1?'<span class="tag">least interest</span>':''}<div class="sub2">${s.blurb}</div></td><td>${k==='minimum'?'—':nameOf(p.order[0])}</td><td>${p.finished?mName(p.monthsToPayoff):'Never'}</td><td class="num">${p.finished?p.monthsToPayoff:'—'}</td><td class="num">${p.finished?money(p.totalInterest):'—'}</td>
       <td class="num inc">${k!=='minimum'&&p.finished&&P.minimum.finished?money(P.minimum.totalInterest-p.totalInterest):'—'}</td><td>${k==='minimum'||k===method?'':`<button class="link" onclick="useMethod('${k}')">Use</button>`}</td></tr>`}).join('');
   $('dOrderLbl').textContent=`(${S[method].label.toLowerCase()})`;
-  $('dOrder').innerHTML=cur.order.map((id,i)=>{const d=debts.find(x=>x.id===id);return `<li><b>${esc(d.name)}</b> ${money(d.balance)} at ${d.apr.toFixed(2)}%<div class="sub2">${i===0?'<span class="tag">focus now</span> ':''}${cur.paidOff[id]?'paid off '+mName(cur.paidOff[id])+' (month '+cur.paidOff[id]+')':'not paid off'}
+  $('dOrder').innerHTML=cur.order.map((id,i)=>{const d=debts.find(x=>x.id===id);return `<li><b>${esc(d.name)}</b> ${money(d.balance)} at ${d.promoApr!=null?`${d.promoApr.toFixed(2)}% until ${nice(d.promoEnd)}, then ${d.apr.toFixed(2)}%`:d.apr.toFixed(2)+'%'}<div class="sub2">${i===0?'<span class="tag">focus now</span> ':''}${cur.paidOff[id]?'paid off '+mName(cur.paidOff[id])+' (month '+cur.paidOff[id]+')':'not paid off'}
     ${method==='custom'?`<button class="link mv" ${i?'':'disabled'} onclick="moveDebt('${id}',-1)" aria-label="Move up">↑</button><button class="link mv" ${i<cur.order.length-1?'':'disabled'} onclick="moveDebt('${id}',1)" aria-label="Move down">↓</button>`:''}</div></li>`}).join('')
+    +(method==='avalanche'&&debts.some(d=>d.promoApr!=null)?'<p class="hint">Avalanche rechecks the rates every month: a card on a low intro rate waits its turn, then moves up when the intro period ends.</p>':'')
     +(method==='custom'?'':'<p class="hint">Pick “My order” to set your own order.</p>');
   $('dchart').innerHTML=debtChart(P,method);
   $('dLegend').innerHTML=debtLegend(P,method);
@@ -466,17 +478,17 @@ function renderDebts(){
   $('dSame').hidden=!same;if(same)$('dSame').textContent=extra?'With these debts every strategy happens to pick the same order, so the lines sit on top of each other.':'The lines sit almost on top of each other because there is no extra money to focus. Add an extra amount above to see them split apart.';
   $('dSchedLbl').textContent=`${S[method].label}${cur.finished?'':' · first 120 months'}`;
   // one column per debt, in payoff order; the cell(s) getting extra money are highlighted
-  const cols=cur.order;
+  const cols=cur.order,introEnds=id=>{const d=debts.find(x=>x.id===id);return d.promoApr!=null&&d.promoMonths>0?d.promoMonths:null};
   $('dSchedHead').innerHTML=`<tr><th>Month</th>${cols.map((id,i)=>`<th class="num"><span class="sub2">#${i+1}</span> ${nameOf(id)}</th>`).join('')}<th class="num">Total paid</th><th class="num">Interest</th><th class="num">Debt left</th></tr>`;
   $('dSched').innerHTML=cur.months.slice(0,cur.finished?undefined:120).map(r=>`<tr><td>${mName(r.m)}</td>${cols.map(id=>{const x=r.rows[id];if(!x)return '<td class="num sub2">—</td>';
-      const hot=method!=='minimum'&&x.extra>0.004;return `<td class="num${hot?' tgt':''}" title="${nameOf(id)}: interest ${money(x.interest)}, left ${money(x.balance)}">${money(x.payment)}${hot?`<div class="sub2">+${money(x.extra)} extra</div>`:''}${r.done.includes(id)?'<div class="paid">✓ paid off</div>':''}</td>`}).join('')}
+      const hot=method!=='minimum'&&x.extra>0.004;return `<td class="num${hot?' tgt':''}" title="${nameOf(id)}: interest ${money(x.interest)}, left ${money(x.balance)}">${money(x.payment)}${hot?`<div class="sub2">+${money(x.extra)} extra</div>`:''}${r.done.includes(id)?'<div class="paid">✓ paid off</div>':''}${introEnds(id)===r.m-1?`<div class="sub2 exp">intro over, now ${debts.find(d=>d.id===id).apr.toFixed(2)}%</div>`:''}</td>`}).join('')}
     <td class="num">${money(r.paid)}</td><td class="num exp">${money(r.interest)}</td><td class="num">${money(r.balance)}</td></tr>`).join('')
     +(cur.finished?`<tr class="total"><th>Total</th>${cols.map(()=>'<th></th>').join('')}<th class="num">${money(cur.totalPaid)}</th><th class="num">${money(cur.totalInterest)}</th><th></th></tr>`:'');
   // focus line + zero-extra warning
   const m1=cur.months[0],hot=m1?cur.order.filter(id=>m1.rows[id]&&m1.rows[id].extra>0.004):[];
   $('dZero').hidden=extra>0;if(!extra)$('dZero').innerHTML=`Your extra is <b>$0</b>, so each debt only gets its minimum and the plans look almost the same. They only start to differ when the first debt is paid off and its payment rolls over. Put an amount in <b>Extra per month</b> to see the focus.`;
   $('dFocus').hidden=!hot.length;if(hot.length)$('dFocus').innerHTML=`This month: <b>${money(hot.reduce((s,id)=>s+m1.rows[id].extra,0))}</b> extra goes to <b>${hot.map(nameOf).join('</b>, then <b>')}</b> (${S[method].label.toLowerCase()}). Everything else gets its minimum.`;
-  renderConsol(debts,P,method);
+  renderIntro(debts,cur);renderConsol(debts,P,method);
 }
 window.moveDebt=(id,dir)=>{const {debts,P}=plans();const o=P.custom.order.slice(),i=o.indexOf(id),j=i+dir;if(j<0||j>=o.length)return;[o[i],o[j]]=[o[j],o[i]];
   state.debtOrder=o.concat(state.debtOrder.filter(x=>!o.includes(x)));save()};

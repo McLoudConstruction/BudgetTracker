@@ -272,7 +272,8 @@
       <div class="scroll"><table><tbody id="cardsDue"></tbody></table></div>
       <p class="hint">Card minimums show on the Bills checklist. They are not in the projection unless you also add them as recurring expenses.</p></section>
     <section>
-      <div class="sechead"><h2 id="cFormTitle">Add a card</h2></div>
+      <div class="sechead"><h2 id="cFormTitle">Add a card</h2><button type="button" id="btOpen">Add a balance transfer card</button></div>
+      <p class="focus" id="btMsg" hidden></p>
       <form id="cForm" class="grid">
         <label>Card name<input id="cName" required placeholder="e.g. Chase Freedom"></label>
         <label>Last 4 digits (optional)<input id="cLast4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234"></label>
@@ -282,12 +283,43 @@
         <label>Minimum payment ($)<input id="cMin" type="number" step="0.01" min="0" required></label>
         <label>Payment due day<input id="cDue" type="number" min="1" max="31" placeholder="1–31"></label>
         <label>Statement closes day<input id="cStmt" type="number" min="1" max="31" placeholder="1–31"></label>
-        <label>Promo APR % (optional)<input id="cPromo" type="number" step="0.01" min="0" max="100" placeholder="e.g. 0"></label>
-        <label>Promo ends<input id="cPromoEnd" type="date"></label>
+        <label>Intro APR % (optional)<input id="cPromo" type="number" step="0.01" min="0" max="100" placeholder="e.g. 0"></label>
+        <label>Intro months left<input id="cPromoMo" type="number" step="1" min="0" max="600" placeholder="e.g. 15"></label>
+        <label>Intro APR ends<input id="cPromoEnd" type="date"></label>
         <label>Note<input id="cNote" placeholder="optional"></label>
         <div class="btns"><button class="primary" type="submit" id="cSave">Add card</button><button type="button" id="cCancel" hidden>Cancel</button></div>
       </form>
-      <p class="hint">Only the last 4 digits are stored. Never enter a full card number. Minimum payment is what your statement says this month.</p>
+      <p class="hint">Only the last 4 digits are stored. Never enter a full card number. Minimum payment is what your statement says this month. For an intro APR, type the months left or the end date and the other fills in; the regular interest rate applies after that.</p>
+    </section>
+    <section id="btSec" style="scroll-margin-top:110px" hidden>
+      <div class="sechead"><h2>Add a balance transfer card</h2></div>
+      <p class="muted" id="btNone">Add the card you are moving money from first, with its balance.</p>
+      <form id="btForm">
+        <h3>The transfer</h3>
+        <div class="grid">
+          <label>Transfer from<select id="btFrom" required></select></label>
+          <label>Amount to transfer ($)<input id="btAmt" type="number" step="0.01" min="0.01" required></label>
+          <div><button type="button" id="btAll">Use full balance</button></div>
+          <label>Fee type<select id="btFeeType"><option value="pct">Percent (%)</option><option value="flat">Flat amount ($)</option></select></label>
+          <label>Transfer fee (% or $)<input id="btFee" type="number" step="0.01" min="0" required placeholder="e.g. 3"></label>
+          <label>Transfer date<input id="btDate" type="date" required></label>
+        </div>
+        <h3>The new card</h3>
+        <div class="grid">
+          <label>Card name<input id="btName" required placeholder="e.g. Citi Simplicity"></label>
+          <label>Last 4 digits (optional)<input id="btLast4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="1234"></label>
+          <label>Credit limit ($)<input id="btLimit" type="number" step="0.01" min="0" placeholder="optional"></label>
+          <label>Intro APR %<input id="btIntro" type="number" step="0.01" min="0" max="100" placeholder="e.g. 0"></label>
+          <label>Intro period (months)<input id="btMonths" type="number" step="1" min="0" max="600" placeholder="e.g. 15"></label>
+          <label>Regular APR % after intro<input id="btApr" type="number" step="0.01" min="0" max="100" required placeholder="e.g. 21.99"></label>
+          <label>Minimum payment ($)<input id="btMin" type="number" step="0.01" min="0" required></label>
+          <label>Payment due day<input id="btDue" type="number" min="1" max="31" placeholder="1–31"></label>
+          <label>Statement closes day<input id="btStmt" type="number" min="1" max="31" placeholder="1–31"></label>
+        </div>
+        <p class="explain" id="btPreview" hidden></p>
+        <div class="btns" style="margin-top:12px"><button class="primary" type="submit">Add card and move the balance</button><button type="button" id="btCancel">Cancel</button></div>
+      </form>
+      <p class="hint">The amount comes off the old card and goes onto the new one together with the fee. The intro period is counted from the transfer date.</p>
     </section>
     <section>
       <div class="sechead"><h2>Your cards <span class="count" id="cardCount"></span></h2></div>
@@ -328,6 +360,11 @@
       <h3>Debt left over time <span class="hint">click a name to hide or show its line</span></h3><div id="dchart" class="chart"></div><div class="legend" id="dLegend"></div><p class="hint" id="dSame" hidden></p><p class="hint">Every plan sends the same total each month, so the total-debt lines stay close together. What changes is which debt goes first, when each one is gone, and how much interest you pay (shown on each button).</p>
       <h3>Payoff order <span class="hint" id="dOrderLbl"></span></h3><ol class="order" id="dOrder"></ol>
     </section>
+    <section id="dIntroCard" hidden>
+      <div class="sechead"><h2>Intro APR periods</h2><a href="#cards">Edit cards</a></div>
+      <div class="scroll"><table><thead><tr><th>Card</th><th class="num">Intro APR</th><th>Ends</th><th class="num">Balance now</th><th class="num">To clear in time</th><th class="num">Left when it ends</th></tr></thead><tbody id="dIntro"></tbody></table></div>
+      <p class="hint">“Left when it ends” follows the plan you picked above. That amount is charged the regular APR from then on.</p>
+    </section>
     <section id="dConsCard">
       <div class="sechead"><h2>What if I consolidate or transfer?</h2></div>
       <p class="hint">Move some debts to one new loan or a balance-transfer card and see if it beats your plan. The fee is added to the new balance, and the new payment equals the minimums you moved, so your monthly total stays the same.</p>
@@ -348,8 +385,8 @@
     <section>
       <details class="how"><summary>How the math and strategies work</summary>
         <p>Every strategy pays the minimum on every debt and puts the extra money on one target debt. When a debt is paid off, its payment rolls onto the next target, so your total monthly payment stays the same until everything is paid. That rolling payment is called debt stacking. If a debt is paid off partway through a month, the leftover goes to the next debt that same month. The strategies only differ in which debt they target first.</p>
-        <p><b>Snowball:</b> smallest balance first. Quick wins keep many people going. <b>Avalanche:</b> highest APR first. It usually costs the least interest. <b>Cash flow index:</b> lowest balance ÷ minimum first. It frees up monthly cash fastest, which helps if money is tight. <b>Highest utilization:</b> the card using the most of its limit first. It can lift your credit score sooner; loans without a limit come last, by rate. <b>My order:</b> any order you choose with the arrows.</p>
-        <p>Each month, interest on each debt is <i>balance × APR ÷ 12</i>, rounded to the cent and added before payments. A card's promo APR is used until its promo end date. "Minimums only" pays just each debt's minimum with nothing rolled over, for comparison.</p>
+        <p><b>Snowball:</b> smallest balance first. Quick wins keep many people going. <b>Avalanche:</b> highest APR first, using the intro rate while a card has one. It usually costs the least interest. <b>Cash flow index:</b> lowest balance ÷ minimum first. It frees up monthly cash fastest, which helps if money is tight. <b>Highest utilization:</b> the card using the most of its limit first. It can lift your credit score sooner; loans without a limit come last, by rate. <b>My order:</b> any order you choose with the arrows.</p>
+        <p>Each month, interest on each debt is <i>balance × APR ÷ 12</i>, rounded to the cent and added before payments. A card's intro APR is used until its intro period ends, then its regular APR. "Minimums only" pays just each debt's minimum with nothing rolled over, for comparison.</p>
         <p class="hint">This is an estimate. Real lenders may use daily interest, lower your minimum as the balance drops, or add fees, so actual dates can be off by a month or so.</p>
       </details>
     </section>
@@ -599,6 +636,7 @@
 </div>
 <script src="app.js"></script>
 <script src="charts.js"></script>
+<script src="transfer.js"></script>
 <script src="bills.js"></script>
 <script src="networth.js"></script>
 <script src="payday.js"></script>
