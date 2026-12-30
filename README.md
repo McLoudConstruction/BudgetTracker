@@ -20,3 +20,4 @@ A personal budget tracker for recurring and one-time expenses, with a projection
 - Sidebar groups (Dashboard, Budget, Accounts, Debt & loans, Forecasting, Settings) are `NAV_GROUPS` in app.js; a group with several pages shows them as tabs across the top. The projection has its own page under Forecasting.
 - `charts.js` is a small shared SVG line and bar chart. Pages kept in their own files add themselves to `PAGES`, `EXTRA_RENDER` and `DASH_TILES` in app.js.
 - `vercel.json` adds security headers when hosted on Vercel.
+- `api/keepalive.js` is a small Vercel function that touches the database so Supabase's free plan does not pause it. `vercel.json` runs it four times a day (four once-a-day crons, since Vercel's Hobby plan allows each cron only one run a day). The last run is in `private.keep_alive`.
