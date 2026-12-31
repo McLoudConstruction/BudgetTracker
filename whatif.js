@@ -12,7 +12,7 @@ function scenarioItems(sc){const items=allItems().map(i=>({...i}));
   sc.changes.forEach(c=>{if(c.kind==='add'){items.push({id:'wi:'+c.id,type:c.type,name:c.name,amount:+c.amount||0,category:'What-if',who:'both',freq:c.freq,date:c.date||fd(todayD()),end:c.end||''});return}
     const i=items.find(x=>x.id===c.item);if(!i)return;const from=c.from||fd(todayD()),oldEnd=i.end;
     if(!i.end||i.end>=from)i.end=dayBefore(from);
-    if(c.kind==='change'&&(!oldEnd||oldEnd>=from))items.push({...i,id:i.id+'~'+c.id,end:oldEnd,amount:+c.amount||0,monthly:null,lastDate:null,pmiEnd:'',after:from})});
+    if(c.kind==='change'&&(!oldEnd||oldEnd>=from))items.push({...i,id:i.id+'~'+c.id,end:oldEnd,amount:+c.amount||0,monthly:null,was:null,lastDate:null,pmiEnd:'',after:from})});
   return items}
 const itemLabel=id=>{const i=allItems().find(x=>x.id===id);return i?i.name:'(item no longer exists)'};
 function describe(c){const amt=v=>money(+v||0);
@@ -28,7 +28,7 @@ function renderWhatIf(){if(!pageOpen('whatif'))return;const S=state.scenarios;
   if(sc){$('wiEditTitle').textContent='Changes in “'+sc.name+'”';
     $('wiChanges').innerHTML=sc.changes.map(c=>`<tr><td>${describe(c)}</td><td><button class="link" onclick="wiDelChange('${c.id}')">Remove</button></td></tr>`).join('')||'<tr><td class="muted">No changes yet. Add one below.</td></tr>';
     const cur=$('wiItem').value;$('wiItem').innerHTML=allItems().filter(i=>!i.end||pd(i.end)>=todayD()).sort((a,b)=>a.type.localeCompare(b.type)||a.name.localeCompare(b.name))
-      .map(i=>`<option value="${esc(i.id)}">${i.type==='income'?'Income':'Expense'}: ${esc(i.name)} (${money(+i.amount)} ${FREQ[i.freq].toLowerCase()})</option>`).join('');if(cur)$('wiItem').value=cur;wiSync()}
+      .map(i=>`<option value="${esc(i.id)}">${i.type==='income'?'Income':'Expense'}: ${esc(i.name)} (${money(+rateOn(i,todayD()).amount)} ${FREQ[i.freq].toLowerCase()})</option>`).join('');if(cur)$('wiItem').value=cur;wiSync()}
   // comparison
   const H=+$('wiH').value,start=spendable(),base=projectMonths(allItems(),start,H,true),shown=S.map((s,k)=>({s,k})).filter(({s})=>s.show!==false);
   const runs=shown.map(({s,k})=>({s,color:WI_COLORS[k%WI_COLORS.length],P:projectMonths(scenarioItems(s),start,H,true)}));
@@ -49,7 +49,7 @@ function renderWhatIf(){if(!pageOpen('whatif'))return;const S=state.scenarios;
 function wiSync(){const k=$('wiKind').value,add=k==='income'||k==='expense';
   document.querySelectorAll('#wiForm [data-k]').forEach(el=>el.hidden=!el.dataset.k.split(' ').includes(add?'add':k));
   $('wiEndWrap').hidden=!add||$('wiFreq').value==='once';$('wiFromLbl').firstChild.textContent=k==='stop'?'Stops from':'New amount from';
-  if(k==='change'&&!$('wiAmt').value){const i=allItems().find(x=>x.id===$('wiItem').value);if(i)$('wiAmt').placeholder=i.amount}}
+  if(k==='change'&&!$('wiAmt').value){const i=allItems().find(x=>x.id===$('wiItem').value);if(i)$('wiAmt').placeholder=rateOn(i,todayD()).amount}}
 $('wiKind').onchange=wiSync;$('wiFreq').onchange=wiSync;$('wiItem').onchange=wiSync;$('wiH').onchange=renderWhatIf;
 $('wiNew').onsubmit=e=>{e.preventDefault();const n=$('wiName').value.trim();if(!n)return;const s={id:newId('w'),name:n,show:true,changes:[]};state.scenarios.push(s);wiSel=s.id;$('wiName').value='';save()};
 $('wiForm').onsubmit=e=>{e.preventDefault();const sc=state.scenarios.find(s=>s.id===wiSel);if(!sc)return;const k=$('wiKind').value,id=newId('c');let c;
