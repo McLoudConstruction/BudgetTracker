@@ -160,3 +160,5 @@ tr.paidrow td{color:var(--mute)}tr.paidrow td b{font-weight:500;text-decoration:
   .inline input{min-width:0}
 }
 .cols>*{min-width:0}
+tr.stopped td{color:var(--mute)}
+.acts{margin-top:2px}.acts button.link{font-size:12px;padding:2px 10px 2px 0;color:var(--acc)}

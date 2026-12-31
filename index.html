@@ -221,6 +221,7 @@
         <label>Type<select id="fType"><option value="expense">Expense</option><option value="income">Income</option></select></label>
         <label>Name<input id="fName" required placeholder="e.g. Rent"></label>
         <label><span id="amtLbl">Amount ($)</span><input id="fAmt" type="number" step="0.01" min="0" required></label>
+        <label id="amtFromWrap" hidden>New amount starts<input id="fAmtFrom" type="date"><span class="hint" id="amtFromHint"></span></label>
         <label>Category<select id="fCat"></select></label>
         <label id="catCustomWrap" hidden>Your own category<input id="fCatCustom" placeholder="e.g. Boat"></label>
         <label>Whose<select id="fWho"></select></label>
@@ -242,11 +243,26 @@
       </form>
       
     </section>
+    <section id="actSec" hidden>
+      <div class="sechead"><h2 id="actTitle"></h2></div>
+      <form id="actForm" class="grid">
+        <label id="actAmtWrap"><span id="actAmtLbl">New amount ($)</span><input id="actAmt" type="number" step="0.01" min="0"></label>
+        <label><span id="actDateLbl">Cancel date</span><input id="actDate" type="date" required></label>
+        <div class="btns"><button class="primary" type="submit" id="actSave">Save</button><button type="button" id="actClose">Never mind</button></div>
+      </form>
+      <p class="pcprev" id="actMsg"></p>
+      <ul id="actHist" class="hint" hidden></ul>
+    </section>
     <section>
       <div class="sechead"><h2>Your items <span class="count" id="itemCount"></span></h2>
-        <div class="inline"><select id="whoFilter" aria-label="Whose"></select><select id="acctFilter" aria-label="Account or card"></select><select id="filter"><option value="recurring">Recurring</option><option value="all">All</option><option value="income">Income</option><option value="expense">Expenses</option><option value="once">One time</option></select></div></div>
+        <div class="inline"><select id="whoFilter" aria-label="Whose"></select><select id="acctFilter" aria-label="Account or card"></select><select id="filter"><option value="recurring">Recurring</option><option value="all">All</option><option value="income">Income</option><option value="expense">Expenses</option><option value="once">One time</option><option value="ended">Canceled or ended</option></select></div></div>
       <div class="scroll"><table><thead><tr><th>Name</th><th>Type</th><th>Category</th><th>Whose</th><th>Account</th><th>How often</th><th>Dates</th><th class="num">Amount</th><th class="num">Per month</th><th class="num">Per year</th><th></th></tr></thead><tbody id="list"></tbody></table></div>
       <p class="muted" id="empty">No items yet. Add your income and bills above.</p>
+    </section>
+    <section>
+      <div class="sechead"><h2>Expenses by year</h2><select id="yrSel" aria-label="Year"></select></div>
+      <div class="scroll"><table><thead><tr id="yrHead"></tr></thead><tbody id="yrBody"></tbody></table></div>
+      <p class="hint" id="yrHint"></p>
     </section>
     <section id="seasSection" hidden>
       <div class="sechead"><h2>Seasonal bills</h2><span class="hint">next 12 months · “Even” is what budget billing would charge</span></div>
@@ -637,6 +653,7 @@
 <script src="app.js"></script>
 <script src="charts.js"></script>
 <script src="transfer.js"></script>
+<script src="recurring.js"></script>
 <script src="bills.js"></script>
 <script src="networth.js"></script>
 <script src="payday.js"></script>
